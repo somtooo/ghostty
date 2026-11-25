@@ -1,0 +1,213 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Coverage — every setting and action</title>
+
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&amp;family=JetBrains+Mono:wght@400;500;700&amp;display=swap" rel="stylesheet">
+<style>
+body{margin:0;background:#0d0a11}
+a{color:#f3c3da}a:hover{color:#ffffff}
+.hd h2{margin:3.5rem 0 1rem 0;font-size:1.75rem;line-height:1.25;color:#f3eef6;letter-spacing:-0.01em}
+.hd h3{margin:2rem 0 .6rem 0;font-size:1.1rem;color:#f3eef6}
+.hd p,.hd li{font-size:1rem;line-height:1.7;color:#c4bccb}
+.hd ul,.hd ol{padding-left:1.25rem;margin:.5rem 0}
+.hd code{font-family:'JetBrains Mono',monospace;font-size:.88em;color:#f3c3da;background:#1b1622;padding:.1em .35em;border-radius:4px}
+.hd pre{margin:1rem 0;padding:1.1rem 1.25rem;background:#15111b;border:1px solid #2a2431;border-radius:10px;overflow-x:auto;font-family:'JetBrains Mono',monospace;font-size:.82rem;line-height:1.6;color:#d9d3df}
+.hd pre code{background:none;padding:0;color:inherit;font-size:inherit}
+.hd .tbl{overflow-x:auto}
+.hd table{width:100%;border-collapse:collapse;font-size:.92rem;min-width:40rem}
+.hd th{text-align:left;color:#948b9c;font-weight:500;padding:.6rem .75rem;border-bottom:1px solid #2a2431}
+.hd td{vertical-align:top;padding:.7rem .75rem;border-bottom:1px solid #221c29;color:#c4bccb;line-height:1.55}
+.hd b{color:#f3eef6}
+</style>
+
+</head>
+<body>
+
+
+<div class="hd" style="background: #0d0a11; color: #d9d3df; font-family: Inter, system-ui, sans-serif; min-height: 100vh">
+<div style="max-width: 1120px; margin: 0 auto; padding: 4rem 1.5rem 6rem 1.5rem">
+<div style="font-family: 'JetBrains Mono', monospace; font-size: .75rem; letter-spacing: .12em; color: #948b9c">FEATURE COVERAGE · 00</div>
+<h1 style="margin: .75rem 0 1rem 0; font-size: 2.75rem; line-height: 1.1; color: #f3eef6; letter-spacing: -0.02em">Every Ghostty setting and action, in block mode</h1>
+<p style="font-size: 1.1rem">All 213 config keys and 89 keybind actions, grouped. 24 keys and 24 actions are named below with their expected behaviour and the board that shows it. Everything else must work exactly as today. Bottom mode always behaves as today, plus the rules between blocks.</p>
+<div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(14rem, 1fr)); gap: 1rem; margin: 2rem 0">
+<div style="padding: 1.1rem; border-radius: 12px; background: #15111b; border: 1px solid #2a2431"><b>Works as today</b><p style="margin: .4rem 0 0 0; font-size: .92rem">Same result for the user in both modes. Named where a user might wonder.</p></div>
+<div style="padding: 1.1rem; border-radius: 12px; background: #15111b; border: 1px solid #2a2431"><b>Top mode: defined</b><p style="margin: .4rem 0 0 0; font-size: .92rem">Top mode needs a specific behaviour, described in the row.</p></div>
+<div style="padding: 1.1rem; border-radius: 12px; background: #15111b; border: 1px solid #2a2431"><b>Needed / sets the line colour</b><p style="margin: .4rem 0 0 0; font-size: .92rem">Settings block mode depends on.</p></div>
+</div>
+<h2>New</h2>
+<div class="tbl"><table><tr><th style="width: 26%">Key</th><th style="width: 18%">Block mode</th><th>Behaviour</th><th style="width: 8%">Board</th></tr>
+<tr><td><code>block-mode</code></td><td>New</td><td><code>off</code> (default) · <code>bottom</code> · <code>top</code>. Hot-reloadable.</td><td>Modes</td></tr></table></div>
+<h2>Config keys</h2>
+<p>All 213 config keys in Ghostty today. Anything not named in a group works exactly as today, in both modes.</p>
+<h3>Fonts and glyphs</h3>
+<div class="tbl"><table>
+<tr><th style="width: 26%">Key</th><th style="width: 18%">Block mode</th><th>Behaviour</th><th style="width: 8%">Board</th></tr>
+<tr><td colspan="4" style="color: #948b9c"><b style="color: #c4bccb">Works as today (36):</b> <code>font-family</code>, <code>font-family-bold</code>, <code>font-family-italic</code>, <code>font-family-bold-italic</code>, <code>font-style</code>, <code>font-style-bold</code>, <code>font-style-italic</code>, <code>font-style-bold-italic</code>, <code>font-synthetic-style</code>, <code>font-feature</code>, <code>font-size</code>, <code>font-variation</code>, <code>font-variation-bold</code>, <code>font-variation-italic</code>, <code>font-variation-bold-italic</code>, <code>font-codepoint-map</code>, <code>clipboard-codepoint-map</code>, <code>font-thicken</code>, <code>font-thicken-strength</code>, <code>font-shaping-break</code>, <code>alpha-blending</code>, <code>adjust-cell-width</code>, <code>adjust-cell-height</code>, <code>adjust-font-baseline</code>, <code>adjust-underline-position</code>, <code>adjust-underline-thickness</code>, <code>adjust-strikethrough-position</code>, <code>adjust-strikethrough-thickness</code>, <code>adjust-overline-position</code>, <code>adjust-overline-thickness</code>, <code>adjust-cursor-thickness</code>, <code>adjust-cursor-height</code>, <code>adjust-box-thickness</code>, <code>adjust-icon-height</code>, <code>grapheme-width-method</code>, <code>freetype-load-flags</code></td></tr>
+</table></div>
+<h3>Surface appearance</h3>
+<div class="tbl"><table>
+<tr><th style="width: 26%">Key</th><th style="width: 18%">Block mode</th><th>Behaviour</th><th style="width: 8%">Board</th></tr>
+<tr><td><code>window-padding-color</code></td><td>Top mode: defined</td><td>“extend” extends the current prompt row at the top edge.</td><td>08</td></tr>
+<tr><td><code>custom-shader</code></td><td>Works as today</td><td>Cursor-reactive shaders follow the on-screen cursor.</td><td>08</td></tr>
+<tr><td colspan="4" style="color: #948b9c"><b style="color: #c4bccb">Works as today (19):</b> <code>background-image</code>, <code>background-image-opacity</code>, <code>background-image-position</code>, <code>background-image-fit</code>, <code>background-image-repeat</code>, <code>background-opacity</code>, <code>background-opacity-cells</code>, <code>background-blur</code>, <code>unfocused-split-opacity</code>, <code>unfocused-split-fill</code>, <code>split-divider-color</code>, <code>split-preserve-zoom</code>, <code>window-padding-x</code>, <code>window-padding-y</code>, <code>window-padding-balance</code>, <code>window-vsync</code>, <code>split-inherit-working-directory</code>, <code>window-colorspace</code>, <code>custom-shader-animation</code></td></tr>
+</table></div>
+<h3>Theme and colour</h3>
+<div class="tbl"><table>
+<tr><th style="width: 26%">Key</th><th style="width: 18%">Block mode</th><th>Behaviour</th><th style="width: 8%">Board</th></tr>
+<tr><td><code>background</code></td><td>Sets the line colour</td><td>The rule is mixed from background and foreground.</td><td>Tokens</td></tr>
+<tr><td><code>foreground</code></td><td>Sets the line colour</td><td>As background.</td><td>Tokens</td></tr>
+<tr><td><code>theme</code></td><td>Sets the line colour</td><td>The rule updates when the theme changes or reloads.</td><td>08</td></tr>
+<tr><td colspan="4" style="color: #948b9c"><b style="color: #c4bccb">Works as today (15):</b> <code>selection-foreground</code>, <code>selection-background</code>, <code>minimum-contrast</code>, <code>palette-generate</code>, <code>palette-harmonious</code>, <code>cursor-color</code>, <code>cursor-opacity</code>, <code>cursor-text</code>, <code>search-foreground</code>, <code>search-background</code>, <code>search-selected-foreground</code>, <code>search-selected-background</code>, <code>bold-color</code>, <code>faint-opacity</code>, <code>palette</code></td></tr>
+</table></div>
+<h3>Selection and clipboard</h3>
+<div class="tbl"><table>
+<tr><th style="width: 26%">Key</th><th style="width: 18%">Block mode</th><th>Behaviour</th><th style="width: 8%">Board</th></tr>
+<tr><td colspan="4" style="color: #948b9c"><b style="color: #c4bccb">Works as today (10):</b> <code>selection-clear-on-typing</code>, <code>selection-clear-on-copy</code>, <code>selection-word-chars</code>, <code>clipboard-read</code>, <code>clipboard-write</code>, <code>clipboard-write-limit-bytes</code>, <code>clipboard-trim-trailing-spaces</code>, <code>clipboard-paste-protection</code>, <code>clipboard-paste-bracketed-safe</code>, <code>copy-on-select</code></td></tr>
+</table></div>
+<h3>Cursor</h3>
+<div class="tbl"><table>
+<tr><th style="width: 26%">Key</th><th style="width: 18%">Block mode</th><th>Behaviour</th><th style="width: 8%">Board</th></tr>
+<tr><td><code>cursor-style</code></td><td>Works as today</td><td>The cursor is always on the right character of the current block.</td><td>01</td></tr>
+<tr><td><code>cursor-style-blink</code></td><td>Works as today</td><td>As cursor-style.</td><td>01</td></tr>
+<tr><td><code>cursor-click-to-move</code></td><td>Works as today</td><td>Works on the current prompt. Clicking a rule does nothing.</td><td>01</td></tr>
+</table></div>
+<h3>Mouse and links</h3>
+<div class="tbl"><table>
+<tr><th style="width: 26%">Key</th><th style="width: 18%">Block mode</th><th>Behaviour</th><th style="width: 8%">Board</th></tr>
+<tr><td><code>mouse-reporting</code></td><td>Top mode: defined</td><td>Programs get clicks on their own rows; clicks on history are not sent.</td><td>05</td></tr>
+<tr><td><code>mouse-scroll-multiplier</code></td><td>Works as today</td><td>Scrolls history; the current block stays visible. Direction follows the screen in top mode.</td><td>03</td></tr>
+<tr><td><code>link-url</code></td><td>Works as today</td><td>Links work in every block.</td><td>05</td></tr>
+<tr><td><code>link-osc8</code></td><td>Works as today</td><td>As link-url.</td><td>05</td></tr>
+<tr><td><code>link-previews</code></td><td>Works as today</td><td>Banner unchanged.</td><td>05</td></tr>
+<tr><td><code>right-click-action</code></td><td>Works as today</td><td>A rule behaves like empty space.</td><td>05</td></tr>
+<tr><td><code>middle-click-action</code></td><td>Works as today</td><td>As right-click-action.</td><td>05</td></tr>
+<tr><td><code>link</code></td><td>Works as today</td><td>Custom link patterns, as link-url.</td><td>05</td></tr>
+<tr><td colspan="4" style="color: #948b9c"><b style="color: #c4bccb">Works as today (4):</b> <code>mouse-hide-while-typing</code>, <code>mouse-shift-capture</code>, <code>focus-follows-mouse</code>, <code>click-repeat-interval</code></td></tr>
+</table></div>
+<h3>Scrolling and scrollback</h3>
+<div class="tbl"><table>
+<tr><th style="width: 26%">Key</th><th style="width: 18%">Block mode</th><th>Behaviour</th><th style="width: 8%">Board</th></tr>
+<tr><td><code>scroll-to-bottom</code></td><td>Works as today</td><td>Always means “return to the current prompt”.</td><td>03</td></tr>
+<tr><td><code>scrollback-limit-bytes</code></td><td>Top mode: defined</td><td>As scrollback-limit-lines.</td><td>03</td></tr>
+<tr><td><code>scrollback-limit-lines</code></td><td>Top mode: defined</td><td>Oldest blocks disappear from the bottom of history.</td><td>03</td></tr>
+<tr><td><code>scrollbar</code></td><td>Top mode: defined</td><td>Mirrored: thumb at the top while following.</td><td>03</td></tr>
+<tr><td colspan="4" style="color: #948b9c"><b style="color: #c4bccb">Works as today (1):</b> <code>scrollback-compression</code></td></tr>
+</table></div>
+<h3>Shell, commands and integration</h3>
+<div class="tbl"><table>
+<tr><th style="width: 26%">Key</th><th style="width: 18%">Block mode</th><th>Behaviour</th><th style="width: 8%">Board</th></tr>
+<tr><td><code>image-storage-limit</code></td><td>Works as today</td><td>Images move with their block.</td><td>06</td></tr>
+<tr><td><code>shell-integration</code></td><td>Needed</td><td>Provides the prompt marks. Without it the terminal is classic.</td><td>Modes</td></tr>
+<tr><td><code>shell-integration-features</code></td><td>Needed</td><td>Keep the default prompt marking on.</td><td>Modes</td></tr>
+<tr><td colspan="4" style="color: #948b9c"><b style="color: #c4bccb">Works as today (19):</b> <code>initial-command</code>, <code>notify-on-command-finish</code>, <code>notify-on-command-finish-action</code>, <code>notify-on-command-finish-after</code>, <code>wait-after-command</code>, <code>abnormal-command-exit-runtime</code>, <code>working-directory</code>, <code>command-palette-entry</code>, <code>osc-color-report-format</code>, <code>vt-kam-allowed</code>, <code>vt-window-resize-allowed</code>, <code>vt-xt-checksum-report</code>, <code>vt-xt-checksum-extension</code>, <code>enquiry-response</code>, <code>command</code>, <code>env</code>, <code>input</code>, <code>language</code>, <code>term</code></td></tr>
+</table></div>
+<h3>Windows, tabs and quick terminal</h3>
+<div class="tbl"><table>
+<tr><th style="width: 26%">Key</th><th style="width: 18%">Block mode</th><th>Behaviour</th><th style="width: 8%">Board</th></tr>
+<tr><td><code>quick-terminal-position</code></td><td>Works as today</td><td>Pairs naturally with top mode.</td><td>08</td></tr>
+<tr><td colspan="4" style="color: #948b9c"><b style="color: #c4bccb">Works as today (40):</b> <code>x11-instance-name</code>, <code>window-inherit-working-directory</code>, <code>tab-inherit-working-directory</code>, <code>window-inherit-font-size</code>, <code>window-decoration</code>, <code>window-title-font-family</code>, <code>window-subtitle</code>, <code>window-theme</code>, <code>window-height</code>, <code>window-width</code>, <code>window-position-x</code>, <code>window-position-y</code>, <code>window-save-state</code>, <code>window-step-resize</code>, <code>window-new-tab-position</code>, <code>window-show-tab-bar</code>, <code>window-titlebar-background</code>, <code>window-titlebar-foreground</code>, <code>drag-handle</code>, <code>resize-overlay</code>, <code>resize-overlay-position</code>, <code>resize-overlay-duration</code>, <code>title-report</code>, <code>confirm-close-surface</code>, <code>quit-after-last-window-closed</code>, <code>quit-after-last-window-closed-delay</code>, <code>initial-window</code>, <code>undo-timeout</code>, <code>quick-terminal-size</code>, <code>gtk-quick-terminal-layer</code>, <code>gtk-quick-terminal-namespace</code>, <code>quick-terminal-screen</code>, <code>quick-terminal-animation-duration</code>, <code>quick-terminal-autohide</code>, <code>quick-terminal-space-behavior</code>, <code>quick-terminal-keyboard-interactivity</code>, <code>class</code>, <code>fullscreen</code>, <code>maximize</code>, <code>title</code></td></tr>
+</table></div>
+<h3>Keyboard</h3>
+<div class="tbl"><table>
+<tr><th style="width: 26%">Key</th><th style="width: 18%">Block mode</th><th>Behaviour</th><th style="width: 8%">Board</th></tr>
+<tr><td colspan="4" style="color: #948b9c"><b style="color: #c4bccb">Works as today (2):</b> <code>key-remap</code>, <code>keybind</code></td></tr>
+</table></div>
+<h3>Config and app</h3>
+<div class="tbl"><table>
+<tr><th style="width: 26%">Key</th><th style="width: 18%">Block mode</th><th>Behaviour</th><th style="width: 8%">Board</th></tr>
+<tr><td colspan="4" style="color: #948b9c"><b style="color: #c4bccb">Works as today (5):</b> <code>config-file</code>, <code>config-default-files</code>, <code>async-backend</code>, <code>auto-update</code>, <code>auto-update-channel</code></td></tr>
+</table></div>
+<h3>Notifications and bell</h3>
+<div class="tbl"><table>
+<tr><th style="width: 26%">Key</th><th style="width: 18%">Block mode</th><th>Behaviour</th><th style="width: 8%">Board</th></tr>
+<tr><td colspan="4" style="color: #948b9c"><b style="color: #c4bccb">Works as today (6):</b> <code>bell-features</code>, <code>bell-audio-path</code>, <code>bell-audio-volume</code>, <code>app-notifications</code>, <code>desktop-notifications</code>, <code>progress-style</code></td></tr>
+</table></div>
+<h3>macOS</h3>
+<div class="tbl"><table>
+<tr><th style="width: 26%">Key</th><th style="width: 18%">Block mode</th><th>Behaviour</th><th style="width: 8%">Board</th></tr>
+<tr><td colspan="4" style="color: #948b9c"><b style="color: #c4bccb">Works as today (17):</b> <code>macos-non-native-fullscreen</code>, <code>macos-window-buttons</code>, <code>macos-titlebar-style</code>, <code>macos-titlebar-proxy-icon</code>, <code>macos-dock-drop-behavior</code>, <code>macos-option-as-alt</code>, <code>macos-window-shadow</code>, <code>macos-hidden</code>, <code>macos-auto-secure-input</code>, <code>macos-secure-input-indication</code>, <code>macos-applescript</code>, <code>macos-icon</code>, <code>macos-custom-icon</code>, <code>macos-icon-frame</code>, <code>macos-icon-ghost-color</code>, <code>macos-icon-screen-color</code>, <code>macos-shortcuts</code></td></tr>
+</table></div>
+<h3>GTK / Linux</h3>
+<div class="tbl"><table>
+<tr><th style="width: 26%">Key</th><th style="width: 18%">Block mode</th><th>Behaviour</th><th style="width: 8%">Board</th></tr>
+<tr><td colspan="4" style="color: #948b9c"><b style="color: #c4bccb">Works as today (15):</b> <code>linux-cgroup</code>, <code>linux-cgroup-memory-limit</code>, <code>linux-cgroup-processes-limit</code>, <code>linux-cgroup-hard-fail</code>, <code>gtk-opengl-debug</code>, <code>gtk-single-instance</code>, <code>gtk-titlebar</code>, <code>gtk-tabs-location</code>, <code>gtk-tabs-inverted</code>, <code>gtk-titlebar-hide-when-maximized</code>, <code>gtk-toolbar-style</code>, <code>gtk-titlebar-style</code>, <code>gtk-wide-tabs</code>, <code>gtk-horizontal-tab-scroll</code>, <code>gtk-custom-css</code></td></tr>
+</table></div>
+
+<h2>Keybind actions</h2>
+<p>All 89 actions in Ghostty today. Anything not named in a group works exactly as today, in both modes.</p>
+<h3>Keys and input</h3>
+<div class="tbl"><table>
+<tr><th style="width: 26%">Action</th><th style="width: 18%">Block mode</th><th>Behaviour</th><th style="width: 8%">Board</th></tr>
+<tr><td colspan="4" style="color: #948b9c"><b style="color: #c4bccb">Works as today (7):</b> <code>ignore</code>, <code>unbind</code>, <code>csi</code>, <code>esc</code>, <code>text</code>, <code>cursor_key</code>, <code>end_key_sequence</code></td></tr>
+</table></div>
+<h3>Screen</h3>
+<div class="tbl"><table>
+<tr><th style="width: 26%">Action</th><th style="width: 18%">Block mode</th><th>Behaviour</th><th style="width: 8%">Board</th></tr>
+<tr><td><code>reset</code></td><td>Works as today</td><td>Classic until the next prompt.</td><td>06</td></tr>
+<tr><td><code>clear_screen</code></td><td>Works as today</td><td>Only the current block remains.</td><td>06</td></tr>
+<tr><td><code>toggle_mouse_reporting</code></td><td>Works as today</td><td>As mouse-reporting.</td><td>05</td></tr>
+<tr><td colspan="4" style="color: #948b9c"><b style="color: #c4bccb">Works as today (4):</b> <code>reset_font_size</code>, <code>toggle_readonly</code>, <code>reset_window_size</code>, <code>toggle_secure_input</code></td></tr>
+</table></div>
+<h3>Selection and clipboard</h3>
+<div class="tbl"><table>
+<tr><th style="width: 26%">Action</th><th style="width: 18%">Block mode</th><th>Behaviour</th><th style="width: 8%">Board</th></tr>
+<tr><td><code>copy_to_clipboard</code></td><td>Top mode: defined</td><td>What you highlighted, top to bottom on screen. Never a rule.</td><td>02</td></tr>
+<tr><td><code>copy_url_to_clipboard</code></td><td>Works as today</td><td>Link under the pointer, in any block.</td><td>05</td></tr>
+<tr><td><code>select_all</code></td><td>Works as today</td><td>Selects the whole history; copies in printed order.</td><td>02</td></tr>
+<tr><td><code>adjust_selection</code></td><td>Top mode: defined</td><td>Moves the edge up and down the screen, crossing blocks.</td><td>02</td></tr>
+<tr><td><code>write_scrollback_file</code></td><td>Works as today</td><td>Printed order, no rules.</td><td>06</td></tr>
+<tr><td><code>write_screen_file</code></td><td>Works as today</td><td>Printed order, no rules.</td><td>06</td></tr>
+<tr><td><code>write_selection_file</code></td><td>Top mode: defined</td><td>Same text as copy.</td><td>02</td></tr>
+<tr><td colspan="4" style="color: #948b9c"><b style="color: #c4bccb">Works as today (3):</b> <code>paste_from_clipboard</code>, <code>paste_from_selection</code>, <code>copy_title_to_clipboard</code></td></tr>
+</table></div>
+<h3>Font</h3>
+<div class="tbl"><table>
+<tr><th style="width: 26%">Action</th><th style="width: 18%">Block mode</th><th>Behaviour</th><th style="width: 8%">Board</th></tr>
+<tr><td colspan="4" style="color: #948b9c"><b style="color: #c4bccb">Works as today (3):</b> <code>increase_font_size</code>, <code>decrease_font_size</code>, <code>set_font_size</code></td></tr>
+</table></div>
+<h3>Search</h3>
+<div class="tbl"><table>
+<tr><th style="width: 26%">Action</th><th style="width: 18%">Block mode</th><th>Behaviour</th><th style="width: 8%">Board</th></tr>
+<tr><td><code>search</code></td><td>Works as today</td><td>Highlights every visible match in every block.</td><td>04</td></tr>
+<tr><td><code>search_selection</code></td><td>Works as today</td><td>As search.</td><td>04</td></tr>
+<tr><td><code>navigate_search</code></td><td>Works as today</td><td>Match appears at the top of history.</td><td>04</td></tr>
+<tr><td><code>start_search</code></td><td>Top mode: defined</td><td>Search box opens bottom-right.</td><td>04</td></tr>
+<tr><td colspan="4" style="color: #948b9c"><b style="color: #c4bccb">Works as today (1):</b> <code>end_search</code></td></tr>
+</table></div>
+<h3>Scrolling and prompts</h3>
+<div class="tbl"><table>
+<tr><th style="width: 26%">Action</th><th style="width: 18%">Block mode</th><th>Behaviour</th><th style="width: 8%">Board</th></tr>
+<tr><td><code>scroll_to_top</code></td><td>Top mode: defined</td><td>Goes to the top of the screen: the current prompt.</td><td>03</td></tr>
+<tr><td><code>scroll_to_bottom</code></td><td>Top mode: defined</td><td>Goes to the bottom of the screen: oldest history.</td><td>03</td></tr>
+<tr><td><code>scroll_to_selection</code></td><td>Works as today</td><td>Selection appears at the top of history.</td><td>03</td></tr>
+<tr><td><code>scroll_to_row</code></td><td>Works as today</td><td>Target appears at the top of history.</td><td>03</td></tr>
+<tr><td><code>scroll_page_up</code></td><td>Top mode: defined</td><td>Up the screen, toward the current prompt.</td><td>03</td></tr>
+<tr><td><code>scroll_page_down</code></td><td>Top mode: defined</td><td>Down the screen, into older history.</td><td>03</td></tr>
+<tr><td><code>scroll_page_fractional</code></td><td>Top mode: defined</td><td>As page up / down.</td><td>03</td></tr>
+<tr><td><code>scroll_page_lines</code></td><td>Top mode: defined</td><td>As page up / down.</td><td>03</td></tr>
+<tr><td><code>jump_to_prompt</code></td><td>Top mode: defined</td><td>Next = the block below on screen (older).</td><td>03</td></tr>
+</table></div>
+<h3>Tabs and windows</h3>
+<div class="tbl"><table>
+<tr><th style="width: 26%">Action</th><th style="width: 18%">Block mode</th><th>Behaviour</th><th style="width: 8%">Board</th></tr>
+<tr><td colspan="4" style="color: #948b9c"><b style="color: #c4bccb">Works as today (35):</b> <code>new_window</code>, <code>new_tab</code>, <code>previous_tab</code>, <code>next_tab</code>, <code>last_tab</code>, <code>goto_tab</code>, <code>move_tab</code>, <code>move_tab_to_new_window</code>, <code>toggle_tab_overview</code>, <code>prompt_surface_title</code>, <code>prompt_tab_title</code>, <code>prompt_window_title</code>, <code>set_surface_title</code>, <code>set_tab_title</code>, <code>set_window_title</code>, <code>goto_window</code>, <code>set_window_theme</code>, <code>close_surface</code>, <code>close_tab</code>, <code>close_window</code>, <code>close_all_windows</code>, <code>toggle_maximize</code>, <code>toggle_fullscreen</code>, <code>toggle_window_decorations</code>, <code>toggle_window_float_on_top</code>, <code>toggle_quick_terminal</code>, <code>toggle_visibility</code>, <code>toggle_background_opacity</code>, <code>undo</code>, <code>redo</code>, <code>activate_key_table</code>, <code>activate_key_table_once</code>, <code>deactivate_key_table</code>, <code>deactivate_all_key_tables</code>, <code>quit</code></td></tr>
+</table></div>
+<h3>Splits</h3>
+<div class="tbl"><table>
+<tr><th style="width: 26%">Action</th><th style="width: 18%">Block mode</th><th>Behaviour</th><th style="width: 8%">Board</th></tr>
+<tr><td colspan="4" style="color: #948b9c"><b style="color: #c4bccb">Works as today (5):</b> <code>new_split</code>, <code>goto_split</code>, <code>toggle_split_zoom</code>, <code>resize_split</code>, <code>equalize_splits</code></td></tr>
+</table></div>
+<h3>App and config</h3>
+<div class="tbl"><table>
+<tr><th style="width: 26%">Action</th><th style="width: 18%">Block mode</th><th>Behaviour</th><th style="width: 8%">Board</th></tr>
+<tr><td><code>reload_config</code></td><td>Works as today</td><td>Applies a new block-mode immediately.</td><td>08</td></tr>
+<tr><td colspan="4" style="color: #948b9c"><b style="color: #c4bccb">Works as today (7):</b> <code>inspector</code>, <code>show_gtk_inspector</code>, <code>show_on_screen_keyboard</code>, <code>open_config</code>, <code>toggle_command_palette</code>, <code>check_for_updates</code>, <code>crash</code></td></tr>
+</table></div>
+
+</div>
+</div>
+
+</body>
+</html>

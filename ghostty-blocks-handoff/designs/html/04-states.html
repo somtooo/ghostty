@@ -1,0 +1,80 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Ghostty Blocks — states</title>
+
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&amp;family=JetBrains+Mono:wght@400;500;700&amp;display=swap" rel="stylesheet">
+<style>
+body{margin:0;background:#0d0a11}
+a{color:#f3c3da}a:hover{color:#ffffff}
+
+</style>
+
+</head>
+<body>
+
+
+<div style="width: 1440px; height: 1040px; box-sizing: border-box; padding: 56px 64px; display: flex; flex-direction: column; gap: 28px; background: #0d0a11; color: #d9d3df; font-family: Inter, system-ui, sans-serif; overflow: hidden">
+<div style="display: flex; flex-direction: column; gap: 10px"><div style="font-family: 'JetBrains Mono', monospace; font-size: 12px; letter-spacing: 0.12em; color: #948b9c">STATES</div><h2 style="margin: 0; font-size: 32px; line-height: 1.15; font-weight: 700; color: #f3eef6; letter-spacing: -0.01em">Six states. Ghostty draws one thing: the line.</h2></div>
+<div style="display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 24px">
+<div style="display: flex; flex-direction: column; gap: 8px">
+<div style="font-size: 13px; color: #948b9c"><b style="color: #f3eef6">Current · idle</b> — the newest block; in top mode it sits first</div>
+<div style="position: relative; box-sizing: border-box; background: #15111b; border: 1px solid #2a2431; border-radius: 10px; overflow: hidden; padding: 8px 10px; display: flex; flex-direction: column; font-family: 'JetBrains Mono', monospace; font-size: 13px; line-height: 20px; font-variant-ligatures: none; color: #d9d3df;">
+<div style="height: 20px; white-space: pre; overflow: hidden;">som2@som2omarchy <span style="color: #8fd6a2">~/d/ghostty</span>&gt; git st<span style="display: inline-block; width: 8px; height: 18px; vertical-align: -4px; background: #f3eef6"></span></div>
+<div style="height: 20px; display: flex; align-items: center"><div style="flex: 1; height: 1px; background: #2a2431"></div></div>
+<div style="height: 20px; white-space: pre; overflow: hidden;">som2@som2omarchy <span style="color: #8fd6a2">~/d/ghostty</span>&gt; git switch -c blocks</div>
+<div style="height: 20px; white-space: pre; overflow: hidden; color: #cfc8d6;">Switched to a new branch 'blocks'</div>
+</div>
+</div>
+<div style="display: flex; flex-direction: column; gap: 8px">
+<div style="font-size: 13px; color: #948b9c"><b style="color: #f3eef6">Current · running</b> — no indicator: output streams, cursor follows</div>
+<div style="position: relative; box-sizing: border-box; background: #15111b; border: 1px solid #2a2431; border-radius: 10px; overflow: hidden; padding: 8px 10px; display: flex; flex-direction: column; font-family: 'JetBrains Mono', monospace; font-size: 13px; line-height: 20px; font-variant-ligatures: none; color: #d9d3df;">
+<div style="height: 20px; white-space: pre; overflow: hidden;">som2@som2omarchy <span style="color: #8fd6a2">~/d/ghostty</span>&gt; zig build</div>
+<div style="height: 20px; white-space: pre; overflow: hidden; color: #cfc8d6;">[3/9] compile exe ghostty ReleaseFast native</div>
+<div style="height: 20px; white-space: pre; overflow: hidden; color: #cfc8d6;">└─ zig build-exe ghostty … <span style="display: inline-block; width: 8px; height: 18px; vertical-align: -4px; background: #f3eef6"></span></div>
+<div style="height: 20px; display: flex; align-items: center"><div style="flex: 1; height: 1px; background: #2a2431"></div></div>
+</div>
+</div>
+<div style="display: flex; flex-direction: column; gap: 8px">
+<div style="font-size: 13px; color: #948b9c"><b style="color: #f3eef6">Finished</b> — sealed when the next prompt mark arrives</div>
+<div style="position: relative; box-sizing: border-box; background: #15111b; border: 1px solid #2a2431; border-radius: 10px; overflow: hidden; padding: 8px 10px; display: flex; flex-direction: column; font-family: 'JetBrains Mono', monospace; font-size: 13px; line-height: 20px; font-variant-ligatures: none; color: #d9d3df;">
+<div style="height: 20px; display: flex; align-items: center"><div style="flex: 1; height: 1px; background: #2a2431"></div></div>
+<div style="height: 20px; white-space: pre; overflow: hidden;">som2@som2omarchy <span style="color: #8fd6a2">~/d/ghostty</span>&gt; git switch -c blocks</div>
+<div style="height: 20px; white-space: pre; overflow: hidden; color: #cfc8d6;">Switched to a new branch 'blocks'</div>
+<div style="height: 20px; display: flex; align-items: center"><div style="flex: 1; height: 1px; background: #2a2431"></div></div>
+</div>
+</div>
+<div style="display: flex; flex-direction: column; gap: 8px">
+<div style="font-size: 13px; color: #948b9c"><b style="color: #f3eef6">Failed</b> — Ghostty adds nothing; fish shows [1] on the next prompt</div>
+<div style="position: relative; box-sizing: border-box; background: #15111b; border: 1px solid #2a2431; border-radius: 10px; overflow: hidden; padding: 8px 10px; display: flex; flex-direction: column; font-family: 'JetBrains Mono', monospace; font-size: 13px; line-height: 20px; font-variant-ligatures: none; color: #d9d3df;">
+<div style="height: 20px; white-space: pre; overflow: hidden;">som2@som2omarchy <span style="color: #8fd6a2">~/d/ghostty</span> <span style="color: #ff6e85">[1]</span>&gt; <span style="display: inline-block; width: 8px; height: 18px; vertical-align: -4px; background: #f3eef6"></span></div>
+<div style="height: 20px; display: flex; align-items: center"><div style="flex: 1; height: 1px; background: #2a2431"></div></div>
+<div style="height: 20px; white-space: pre; overflow: hidden;">som2@som2omarchy <span style="color: #8fd6a2">~/d/ghostty</span>&gt; zig build test</div>
+<div style="height: 20px; white-space: pre; overflow: hidden; color: #ff6e85;">error: the following test command failed with exit code 1</div>
+<div style="height: 20px; display: flex; align-items: center"><div style="flex: 1; height: 1px; background: #2a2431"></div></div>
+</div>
+</div>
+<div style="display: flex; flex-direction: column; gap: 8px">
+<div style="font-size: 13px; color: #948b9c"><b style="color: #f3eef6">No integration</b> — no OSC 133 seen: classic layout, no rules</div>
+<div style="position: relative; box-sizing: border-box; background: #15111b; border: 1px solid #2a2431; border-radius: 10px; overflow: hidden; padding: 8px 10px; display: flex; flex-direction: column; font-family: 'JetBrains Mono', monospace; font-size: 13px; line-height: 20px; font-variant-ligatures: none; color: #d9d3df;">
+<div style="height: 20px; white-space: pre; overflow: hidden; color: #cfc8d6;">root@build-box:~# uptime</div>
+<div style="height: 20px; white-space: pre; overflow: hidden; color: #cfc8d6;"> 20:57:01 up 41 days,  2:13,  1 user,  load average: 0.08</div>
+<div style="height: 20px; white-space: pre; overflow: hidden; color: #cfc8d6;">root@build-box:~# <span style="display: inline-block; width: 8px; height: 18px; vertical-align: -4px; background: #f3eef6"></span></div>
+</div>
+</div>
+<div style="display: flex; flex-direction: column; gap: 8px">
+<div style="font-size: 13px; color: #948b9c"><b style="color: #f3eef6">Full-screen app</b> — alternate screen: the plain grid, blocks return on exit</div>
+<div style="position: relative; box-sizing: border-box; background: #15111b; border: 1px solid #2a2431; border-radius: 10px; overflow: hidden; padding: 8px 10px; display: flex; flex-direction: column; font-family: 'JetBrains Mono', monospace; font-size: 13px; line-height: 20px; font-variant-ligatures: none; color: #d9d3df;">
+<div style="height: 20px; white-space: pre; overflow: hidden;"><span style="color: #5f5768">  1 </span><span style="color: #c79cf2">pub fn</span> <span style="color: #8fb8ff">layout</span>(</div>
+<div style="height: 20px; white-space: pre; overflow: hidden;"><span style="color: #5f5768">  2 </span>    list: *const PageList,</div>
+<div style="height: 20px; white-space: pre; overflow: hidden;"><span style="color: #5f5768">  3 </span>) Layout {</div>
+<div style="height: 20px; white-space: pre; overflow: hidden; color: #5f5768;">~</div>
+<div style="height: 20px; white-space: pre; overflow: hidden;"><span style="background: #2a2431">NORMAL  render_blocks.zig                 3,1 </span></div>
+</div>
+</div>
+</div>
+</div>
+
+</body>
+</html>

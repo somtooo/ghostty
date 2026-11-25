@@ -1,0 +1,117 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Ghostty Blocks — pin-to-top lifecycle</title>
+
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&amp;family=JetBrains+Mono:wght@400;500;700&amp;display=swap" rel="stylesheet">
+<style>
+body{margin:0;background:#0d0a11}
+a{color:#f3c3da}a:hover{color:#ffffff}
+
+</style>
+
+</head>
+<body>
+
+
+<div style="width: 1760px; height: 1040px; box-sizing: border-box; padding: 56px 64px; display: flex; flex-direction: column; gap: 28px; background: #0d0a11; color: #d9d3df; font-family: Inter, system-ui, sans-serif; overflow: hidden">
+<div style="display: flex; justify-content: space-between; align-items: flex-end; gap: 40px">
+<div style="display: flex; flex-direction: column; gap: 8px"><div style="font-family: 'JetBrains Mono', monospace; font-size: 12px; letter-spacing: 0.12em; color: #948b9c">LIFECYCLE · block-mode = top</div><h2 style="margin: 0; font-size: 32px; line-height: 1.15; font-weight: 700; color: #f3eef6; letter-spacing: -0.01em">The caret stays up top. History flows down.</h2></div>
+<div style="width: 620px; display: flex; flex-direction: column; gap: 12px"><div style="display: flex; align-items: center; gap: 14px; font-family: 'JetBrains Mono', monospace; font-size: 13px"><span style="color: #948b9c">block-mode</span><div style="display: flex; border: 1px solid #2a2431; border-radius: 8px; overflow: hidden"><span style="padding: 6px 14px; color: #948b9c">off</span><span style="padding: 6px 14px; color: #948b9c; border-left: 1px solid #2a2431">bottom</span><span style="padding: 6px 14px; color: #15111b; background: #f3eef6; border-left: 1px solid #2a2431">top</span></div></div><div style="font-size: 14px; line-height: 1.6; color: #b9b1c1"><b style="color: #f3eef6">bottom</b> is normal terminal direction with blocks. <b style="color: #f3eef6">top</b> is what these frames show. <b style="color: #f3eef6">off</b> is stock Ghostty. Under each frame: what the user sees, top to bottom.</div></div>
+</div>
+<div style="display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 32px">
+<div style="display: flex; flex-direction: column; gap: 14px; min-width: 0">
+<div style="display: flex; gap: 10px; align-items: baseline"><span style="font-family: 'JetBrains Mono', monospace; color: #948b9c; font-size: 13px">01</span><b style="font-size: 16px; color: #f3eef6">Typing</b></div>
+<div style="position: relative; box-sizing: border-box; background: #15111b; border: 1px solid #2a2431; border-radius: 10px; overflow: hidden; padding: 8px 10px; display: flex; flex-direction: column; font-family: 'JetBrains Mono', monospace; font-size: 13px; line-height: 20px; font-variant-ligatures: none; color: #d9d3df; height: 540px; font-size: 11px">
+<div style="height: 20px; white-space: pre; overflow: hidden;">som2@som2omarchy <span style="color: #8fd6a2">~/d/ghostty</span>&gt; zig build test<span style="display: inline-block; width: 8px; height: 18px; vertical-align: -4px; background: #f3eef6"></span></div>
+<div style="height: 20px; display: flex; align-items: center"><div style="flex: 1; height: 1px; background: #2a2431"></div></div>
+<div style="height: 20px; white-space: pre; overflow: hidden;">som2@som2omarchy <span style="color: #8fd6a2">~/d/ghostty</span>&gt; git switch -c blocks</div>
+<div style="height: 20px; white-space: pre; overflow: hidden; color: #cfc8d6;">Switched to a new branch 'blocks'</div>
+<div style="height: 20px; display: flex; align-items: center"><div style="flex: 1; height: 1px; background: #2a2431"></div></div>
+<div style="height: 20px; white-space: pre; overflow: hidden;">som2@som2omarchy <span style="color: #8fd6a2">~/d/ghostty</span>&gt; ls src/renderer</div>
+<div style="height: 20px; white-space: pre; overflow: hidden; color: #cfc8d6;">DisplayLink.zig  OpenGL.zig</div>
+<div style="height: 20px; white-space: pre; overflow: hidden; color: #cfc8d6;">Dmabuf.zig       Options.zig</div>
+<div style="height: 20px; white-space: pre; overflow: hidden; color: #cfc8d6;">Metal.zig        Overlay.zig</div>
+<div style="height: 20px; display: flex; align-items: center"><div style="flex: 1; height: 1px; background: #2a2431"></div></div>
+</div>
+<div style="padding: 12px; border-radius: 8px; background: #15111b; color: #b9b1c1; white-space: pre-line; font-family: 'JetBrains Mono', monospace; font-size: 12px; line-height: 18px">Shows: current prompt · rule ·
+previous command · rule · …</div>
+</div>
+<div style="display: flex; flex-direction: column; gap: 14px; min-width: 0">
+<div style="display: flex; gap: 10px; align-items: baseline"><span style="font-family: 'JetBrains Mono', monospace; color: #948b9c; font-size: 13px">02</span><b style="font-size: 16px; color: #f3eef6">Enter → output streams</b></div>
+<div style="position: relative; box-sizing: border-box; background: #15111b; border: 1px solid #2a2431; border-radius: 10px; overflow: hidden; padding: 8px 10px; display: flex; flex-direction: column; font-family: 'JetBrains Mono', monospace; font-size: 13px; line-height: 20px; font-variant-ligatures: none; color: #d9d3df; height: 540px; font-size: 11px">
+<div style="height: 20px; white-space: pre; overflow: hidden;">som2@som2omarchy <span style="color: #8fd6a2">~/d/ghostty</span>&gt; zig build test</div>
+<div style="height: 20px; white-space: pre; overflow: hidden; color: #cfc8d6;">test</div>
+<div style="height: 20px; white-space: pre; overflow: hidden; color: #cfc8d6;">└─ run test 118/413 passed</div>
+<div style="height: 20px; white-space: pre; overflow: hidden; color: #cfc8d6;">   terminal.PageList …<span style="display: inline-block; width: 8px; height: 18px; vertical-align: -4px; background: #f3eef6"></span></div>
+<div style="height: 20px; display: flex; align-items: center"><div style="flex: 1; height: 1px; background: #2a2431"></div></div>
+<div style="height: 20px; white-space: pre; overflow: hidden;">som2@som2omarchy <span style="color: #8fd6a2">~/d/ghostty</span>&gt; git switch -c blocks</div>
+<div style="height: 20px; white-space: pre; overflow: hidden; color: #cfc8d6;">Switched to a new branch 'blocks'</div>
+<div style="height: 20px; display: flex; align-items: center"><div style="flex: 1; height: 1px; background: #2a2431"></div></div>
+<div style="height: 20px; white-space: pre; overflow: hidden;">som2@som2omarchy <span style="color: #8fd6a2">~/d/ghostty</span>&gt; ls src/renderer</div>
+<div style="height: 20px; white-space: pre; overflow: hidden; color: #cfc8d6;">DisplayLink.zig  OpenGL.zig</div>
+<div style="height: 20px; white-space: pre; overflow: hidden; color: #cfc8d6;">Dmabuf.zig       Options.zig</div>
+<div style="height: 20px; white-space: pre; overflow: hidden; color: #cfc8d6;">Metal.zig        Overlay.zig</div>
+</div>
+<div style="padding: 12px; border-radius: 8px; background: #15111b; color: #b9b1c1; white-space: pre-line; font-family: 'JetBrains Mono', monospace; font-size: 12px; line-height: 18px">Shows: current block growing ·
+rule · history pushed down</div>
+</div>
+<div style="display: flex; flex-direction: column; gap: 14px; min-width: 0">
+<div style="display: flex; gap: 10px; align-items: baseline"><span style="font-family: 'JetBrains Mono', monospace; color: #948b9c; font-size: 13px">03</span><b style="font-size: 16px; color: #f3eef6">Taller than the window</b></div>
+<div style="position: relative; box-sizing: border-box; background: #15111b; border: 1px solid #2a2431; border-radius: 10px; overflow: hidden; padding: 8px 10px; display: flex; flex-direction: column; font-family: 'JetBrains Mono', monospace; font-size: 13px; line-height: 20px; font-variant-ligatures: none; color: #d9d3df; height: 540px; font-size: 11px">
+<div style="height: 20px; white-space: pre; overflow: hidden; color: #cfc8d6;">   terminal.Screen.cursorCopy ok</div>
+<div style="height: 20px; white-space: pre; overflow: hidden; color: #cfc8d6;">   terminal.Screen.clearRows ok</div>
+<div style="height: 20px; white-space: pre; overflow: hidden; color: #cfc8d6;">   terminal.page.Row ok</div>
+<div style="height: 20px; white-space: pre; overflow: hidden; color: #cfc8d6;">   terminal.page.Cell ok</div>
+<div style="height: 20px; white-space: pre; overflow: hidden; color: #cfc8d6;">   terminal.Parser.csi ok</div>
+<div style="height: 20px; white-space: pre; overflow: hidden; color: #cfc8d6;">   terminal.Parser.osc ok</div>
+<div style="height: 20px; white-space: pre; overflow: hidden; color: #cfc8d6;">   terminal.osc.semantic_prompt ok</div>
+<div style="height: 20px; white-space: pre; overflow: hidden; color: #cfc8d6;">   terminal.Terminal.eraseDisplay ok</div>
+<div style="height: 20px; white-space: pre; overflow: hidden; color: #cfc8d6;">   terminal.Terminal.semanticPrompt ok</div>
+<div style="height: 20px; white-space: pre; overflow: hidden; color: #cfc8d6;">   terminal.render.RenderState ok</div>
+<div style="height: 20px; white-space: pre; overflow: hidden; color: #cfc8d6;">   terminal.search.viewport ok</div>
+<div style="height: 20px; white-space: pre; overflow: hidden; color: #cfc8d6;">   terminal.Selection.adjust ok</div>
+<div style="height: 20px; white-space: pre; overflow: hidden; color: #cfc8d6;">   terminal.Screen.selectLine ok</div>
+<div style="height: 20px; white-space: pre; overflow: hidden; color: #cfc8d6;">   terminal.kitty.graphics ok</div>
+<div style="height: 20px; white-space: pre; overflow: hidden; color: #cfc8d6;">   renderer.cell.Contents ok</div>
+<div style="height: 20px; white-space: pre; overflow: hidden; color: #cfc8d6;">   renderer.image.State ok</div>
+<div style="height: 20px; white-space: pre; overflow: hidden; color: #cfc8d6;">   font.sprite.box ok</div>
+<div style="height: 20px; white-space: pre; overflow: hidden; color: #cfc8d6;">   font.shaper.harfbuzz ok</div>
+<div style="height: 20px; white-space: pre; overflow: hidden; color: #cfc8d6;">   input.Binding.parse ok</div>
+<div style="height: 20px; white-space: pre; overflow: hidden; color: #cfc8d6;">   config.Config.load ok</div>
+<div style="height: 20px; white-space: pre; overflow: hidden; color: #cfc8d6;">   termio.StreamHandler ok</div>
+<div style="height: 20px; white-space: pre; overflow: hidden; color: #cfc8d6;">   apprt.surface ok</div>
+<div style="height: 20px; white-space: pre; overflow: hidden; color: #ff6e85;">   PageList.promptIterator FAIL</div>
+<div style="height: 20px; white-space: pre; overflow: hidden; color: #cfc8d6;">└─ run test 412/413 passed<span style="display: inline-block; width: 8px; height: 18px; vertical-align: -4px; background: #f3eef6"></span></div>
+</div>
+<div style="padding: 12px; border-radius: 8px; background: #15111b; color: #b9b1c1; white-space: pre-line; font-family: 'JetBrains Mono', monospace; font-size: 12px; line-height: 18px">The current block fills the window
+and shows its newest output,
+like a normal terminal. History
+is below, one scroll away.</div>
+</div>
+<div style="display: flex; flex-direction: column; gap: 14px; min-width: 0">
+<div style="display: flex; gap: 10px; align-items: baseline"><span style="font-family: 'JetBrains Mono', monospace; color: #948b9c; font-size: 13px">04</span><b style="font-size: 16px; color: #f3eef6">New prompt mark → sealed</b></div>
+<div style="position: relative; box-sizing: border-box; background: #15111b; border: 1px solid #2a2431; border-radius: 10px; overflow: hidden; padding: 8px 10px; display: flex; flex-direction: column; font-family: 'JetBrains Mono', monospace; font-size: 13px; line-height: 20px; font-variant-ligatures: none; color: #d9d3df; height: 540px; font-size: 11px">
+<div style="height: 20px; white-space: pre; overflow: hidden;">som2@som2omarchy <span style="color: #8fd6a2">~/d/ghostty</span> <span style="color: #ff6e85">[1]</span>&gt; <span style="display: inline-block; width: 8px; height: 18px; vertical-align: -4px; background: #f3eef6"></span></div>
+<div style="height: 20px; display: flex; align-items: center"><div style="flex: 1; height: 1px; background: #2a2431"></div></div>
+<div style="height: 20px; white-space: pre; overflow: hidden;">som2@som2omarchy <span style="color: #8fd6a2">~/d/ghostty</span>&gt; zig build test</div>
+<div style="height: 20px; white-space: pre; overflow: hidden; color: #cfc8d6;">test</div>
+<div style="height: 20px; white-space: pre; overflow: hidden; color: #cfc8d6;">└─ run test 0/413 passed</div>
+<div style="height: 20px; white-space: pre; overflow: hidden; color: #cfc8d6;">   terminal.PageList …</div>
+<div style="height: 20px; white-space: pre; overflow: hidden; color: #cfc8d6;">   terminal.Screen.cursorCopy ok</div>
+<div style="height: 20px; white-space: pre; overflow: hidden; color: #948b9c;">   …</div>
+<div style="height: 20px; display: flex; align-items: center"><div style="flex: 1; height: 1px; background: #2a2431"></div></div>
+<div style="height: 20px; white-space: pre; overflow: hidden;">som2@som2omarchy <span style="color: #8fd6a2">~/d/ghostty</span>&gt; git switch -c blocks</div>
+<div style="height: 20px; white-space: pre; overflow: hidden; color: #cfc8d6;">Switched to a new branch 'blocks'</div>
+<div style="height: 20px; display: flex; align-items: center"><div style="flex: 1; height: 1px; background: #2a2431"></div></div>
+</div>
+<div style="padding: 12px; border-radius: 8px; background: #15111b; color: #b9b1c1; white-space: pre-line; font-family: 'JetBrains Mono', monospace; font-size: 12px; line-height: 18px">Shows: new current prompt (fish’s [1]
+from the failure) · rule · the
+finished command · rule · …</div>
+</div>
+</div>
+</div>
+
+</body>
+</html>

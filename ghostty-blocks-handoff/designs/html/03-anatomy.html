@@ -1,0 +1,48 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Ghostty Blocks — anatomy</title>
+
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&amp;family=JetBrains+Mono:wght@400;500;700&amp;display=swap" rel="stylesheet">
+<style>
+body{margin:0;background:#0d0a11}
+a{color:#f3c3da}a:hover{color:#ffffff}
+
+</style>
+
+</head>
+<body>
+
+
+<div style="width: 1200px; height: 960px; box-sizing: border-box; padding: 56px 64px; display: flex; flex-direction: column; gap: 32px; background: #0d0a11; color: #d9d3df; font-family: Inter, system-ui, sans-serif; overflow: hidden">
+<div style="display: flex; flex-direction: column; gap: 10px"><div style="font-family: 'JetBrains Mono', monospace; font-size: 12px; letter-spacing: 0.12em; color: #948b9c">ANATOMY</div><h2 style="margin: 0; font-size: 32px; line-height: 1.15; font-weight: 700; color: #f3eef6; letter-spacing: -0.01em">A block is a run of rows between two prompt marks</h2></div>
+
+<div style="display: flex; gap: 48px; flex: 1; min-height: 0">
+<div style="width: 600px; flex-shrink: 0; display: flex; flex-direction: column; gap: 28px">
+<div style="display: flex; gap: 12px"><div style="display: flex; flex-direction: column; padding-top: 9px; gap: 0"><span style="width: 18px; flex-shrink: 0; font-family: 'JetBrains Mono', monospace; font-size: 12px; color: #948b9c">1</span><div style="height: 82px"></div><span style="width: 18px; flex-shrink: 0; font-family: 'JetBrains Mono', monospace; font-size: 12px; color: #948b9c">2</span><div style="height: 2px"></div></div>
+<div style="flex: 1; min-width: 0"><div style="position: relative; box-sizing: border-box; background: #15111b; border: 1px solid #2a2431; border-radius: 10px; overflow: hidden; padding: 8px 10px; display: flex; flex-direction: column; font-family: 'JetBrains Mono', monospace; font-size: 13px; line-height: 20px; font-variant-ligatures: none; color: #d9d3df;">
+<div style="height: 20px; display: flex; align-items: center"><div style="flex: 1; height: 1px; background: #2a2431"></div></div>
+<div style="height: 20px; white-space: pre; overflow: hidden;"><span style="outline: 1px dashed #f0c36b; outline-offset: 1px">som2@som2omarchy <span style="color: #8fd6a2">~/d/ghostty</span>&gt; </span><span style="outline: 1px dashed #7ad3e6; outline-offset: 1px">ls src/renderer</span></div>
+<div style="height: 20px; white-space: pre; overflow: hidden; color: #cfc8d6;">DisplayLink.zig  OpenGL.zig   State.zig    cell.zig</div>
+<div style="height: 20px; white-space: pre; overflow: hidden; color: #cfc8d6;">Dmabuf.zig       Options.zig  Thread.zig   cursor.zig</div>
+<div style="height: 20px; white-space: pre; overflow: hidden; color: #cfc8d6;">Metal.zig        Overlay.zig  backend.zig  generic.zig</div>
+<div style="height: 20px; display: flex; align-items: center"><div style="flex: 1; height: 1px; background: #2a2431"></div></div>
+</div>
+</div></div>
+<div style="display: flex; gap: 18px; font-size: 12px; color: #948b9c"><span>dashed amber = 2 prompt</span><span>dashed cyan = 3 input</span><span>rows below = 4 output</span></div>
+<div style="display: flex; flex-direction: column; gap: 10px"><div style="font-family: 'JetBrains Mono', monospace; font-size: 12px; letter-spacing: 0.12em; color: #948b9c">ON THE WIRE (fish shell integration)</div><div style="display: flex; flex-wrap: wrap; gap: 6px; font-family: 'JetBrains Mono', monospace; font-size: 12px"><span style="padding: 6px 8px; border-radius: 6px; background: #2a1a24; color: #f3c3da">ESC]133;A</span><span style="padding: 6px 8px; border-radius: 6px; background: #1b1622; color: #d9d3df">som2@… ~/d/ghostty&gt;</span><span style="padding: 6px 8px; border-radius: 6px; background: #2a1a24; color: #f3c3da">ESC]133;B</span><span style="padding: 6px 8px; border-radius: 6px; background: #1b1622; color: #d9d3df">ls src/renderer ⏎</span><span style="padding: 6px 8px; border-radius: 6px; background: #2a1a24; color: #f3c3da">ESC]133;C</span><span style="padding: 6px 8px; border-radius: 6px; background: #1b1622; color: #d9d3df">DisplayLink.zig …</span><span style="padding: 6px 8px; border-radius: 6px; background: #2a1a24; color: #f3c3da">ESC]133;D;0</span></div>
+<div style="font-size: 13px; line-height: 1.6; color: #948b9c">Ghostty’s shell integration already sends these marks for fish, zsh, bash, elvish and nushell. No setup beyond today’s.</div></div>
+</div>
+<div style="flex: 1; min-width: 0; display: flex; flex-direction: column; border-top: 1px solid #2a2431">
+<div style="display: flex; gap: 14px; padding: 16px 0; border-bottom: 1px solid #221c29;"><span style="width: 18px; flex-shrink: 0; font-family: 'JetBrains Mono', monospace; font-size: 12px; color: #948b9c">1</span><div style="display: flex; flex-direction: column; gap: 4px"><b style="color: #f3eef6; font-size: 15px">Rule · Ghostty draws</b><span style="font-size: 14px; line-height: 1.55; color: #b9b1c1">One display row of ─ between blocks, edge to edge of the grid. Not part of the terminal: never selected, copied, searched or written to a file.</span><span style="font-family: 'JetBrains Mono', monospace; font-size: 12px; color: #948b9c">not content: never selected, copied or searched</span></div></div>
+<div style="display: flex; gap: 14px; padding: 16px 0; border-bottom: 1px solid #221c29;"><span style="width: 18px; flex-shrink: 0; font-family: 'JetBrains Mono', monospace; font-size: 12px; color: #948b9c">2</span><div style="display: flex; flex-direction: column; gap: 4px"><b style="color: #f3eef6; font-size: 15px">Prompt · shell draws</b><span style="font-size: 14px; line-height: 1.55; color: #b9b1c1">The block header. A new prompt starts a new block. Ghostty never restyles it.</span><span style="font-family: 'JetBrains Mono', monospace; font-size: 12px; color: #948b9c">sent by the shell’s prompt marks</span></div></div>
+<div style="display: flex; gap: 14px; padding: 16px 0; border-bottom: 1px solid #221c29;"><span style="width: 18px; flex-shrink: 0; font-family: 'JetBrains Mono', monospace; font-size: 12px; color: #948b9c">3</span><div style="display: flex; flex-direction: column; gap: 4px"><b style="color: #f3eef6; font-size: 15px">Input · shell draws</b><span style="font-size: 14px; line-height: 1.55; color: #b9b1c1">The command text. Multi-line prompts and input stay in the same block.</span><span style="font-family: 'JetBrains Mono', monospace; font-size: 12px; color: #948b9c">drawn by the shell</span></div></div>
+<div style="display: flex; gap: 14px; padding: 16px 0; border-bottom: 1px solid #221c29;"><span style="width: 18px; flex-shrink: 0; font-family: 'JetBrains Mono', monospace; font-size: 12px; color: #948b9c">4</span><div style="display: flex; flex-direction: column; gap: 4px"><b style="color: #f3eef6; font-size: 15px">Output · program draws</b><span style="font-size: 14px; line-height: 1.55; color: #b9b1c1">Everything until the next prompt. Colours, links, images and TUIs work as today.</span><span style="font-family: 'JetBrains Mono', monospace; font-size: 12px; color: #948b9c">drawn by the program</span></div></div>
+<div style="display: flex; gap: 14px; padding: 16px 0;"><span style="width: 18px; flex-shrink: 0; font-family: 'JetBrains Mono', monospace; font-size: 12px; color: #948b9c">↧</span><div style="display: flex; flex-direction: column; gap: 4px"><b style="color: #f3eef6; font-size: 15px">Boundary</b><span style="font-size: 14px; line-height: 1.55; color: #b9b1c1">A block runs from one prompt to just before the next. The newest block is the current block.</span><span style="font-family: 'JetBrains Mono', monospace; font-size: 12px; color: #948b9c">no gaps, no overlaps</span></div></div>
+</div>
+</div>
+</div>
+
+</body>
+</html>

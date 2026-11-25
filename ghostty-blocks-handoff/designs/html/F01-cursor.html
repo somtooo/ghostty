@@ -1,0 +1,77 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Coverage — cursor and input</title>
+
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&amp;family=JetBrains+Mono:wght@400;500;700&amp;display=swap" rel="stylesheet">
+<style>
+body{margin:0;background:#0d0a11}
+a{color:#f3c3da}a:hover{color:#ffffff}
+
+</style>
+
+</head>
+<body>
+
+
+<div style="width: 1600px; height: 1160px; box-sizing: border-box; padding: 56px 64px; display: flex; flex-direction: column; gap: 30px; background: #0d0a11; color: #d9d3df; font-family: Inter, system-ui, sans-serif; overflow: hidden">
+<div style="display: flex; flex-direction: column; gap: 10px"><div style="font-family: 'JetBrains Mono', monospace; font-size: 12px; letter-spacing: 0.12em; color: #948b9c">FEATURE COVERAGE · 01</div><h2 style="margin: 0; font-size: 32px; line-height: 1.15; font-weight: 700; color: #f3eef6; letter-spacing: -0.01em">Cursor, IME and keyboard</h2><p style="margin: 0; max-width: 900px; font-size: 16px; line-height: 1.6; color: #b9b1c1">The cursor always sits on the right character of the current block. Everything about how it looks and how typing works is unchanged.</p></div>
+<div style="display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 28px">
+<div style="display: flex; flex-direction: column; gap: 10px; min-width: 0">
+<div style="display: flex; justify-content: space-between; gap: 12px; align-items: baseline"><span style="font-size: 14px; color: #f3eef6; font-weight: 600">cursor-style = bar</span><span style="font-family: 'JetBrains Mono', monospace; font-size: 12px; color: #948b9c; white-space: nowrap">top</span></div>
+<div style="position: relative; box-sizing: border-box; background: #15111b; border: 1px solid #2a2431; border-radius: 10px; overflow: hidden; padding: 8px 10px; display: flex; flex-direction: column; font-family: 'JetBrains Mono', monospace; font-size: 13px; line-height: 20px; font-variant-ligatures: none; color: #d9d3df; height: 300px; font-size: 12px">
+<div style="height: 20px; white-space: pre; overflow: hidden;">som2@som2omarchy <span style="color: #8fd6a2">~/d/ghostty</span>&gt; git sta<span style="display: inline-block; width: 2px; height: 18px; vertical-align: -4px; background: #f3eef6"></span></div>
+<div style="height: 20px; display: flex; align-items: center"><div style="flex: 1; height: 1px; background: #2a2431"></div></div>
+<div style="height: 20px; white-space: pre; overflow: hidden;">som2@som2omarchy <span style="color: #8fd6a2">~/d/ghostty</span>&gt; git switch -c blocks</div>
+<div style="height: 20px; white-space: pre; overflow: hidden; color: #cfc8d6;">Switched to a new branch 'blocks'</div>
+<div style="height: 20px; display: flex; align-items: center"><div style="flex: 1; height: 1px; background: #2a2431"></div></div>
+<div style="height: 20px; white-space: pre; overflow: hidden;">som2@som2omarchy <span style="color: #8fd6a2">~/d/ghostty</span>&gt; ls src/renderer</div>
+<div style="height: 20px; white-space: pre; overflow: hidden; color: #cfc8d6;">DisplayLink.zig  OpenGL.zig  State.zig</div>
+<div style="height: 20px; white-space: pre; overflow: hidden; color: #cfc8d6;">Dmabuf.zig       Options.zig Thread.zig</div>
+</div>
+</div>
+<div style="display: flex; flex-direction: column; gap: 10px; min-width: 0">
+<div style="display: flex; justify-content: space-between; gap: 12px; align-items: baseline"><span style="font-size: 14px; color: #f3eef6; font-weight: 600">IME preedit at the cursor</span><span style="font-family: 'JetBrains Mono', monospace; font-size: 12px; color: #948b9c; white-space: nowrap">top</span></div>
+<div style="position: relative; box-sizing: border-box; background: #15111b; border: 1px solid #2a2431; border-radius: 10px; overflow: hidden; padding: 8px 10px; display: flex; flex-direction: column; font-family: 'JetBrains Mono', monospace; font-size: 13px; line-height: 20px; font-variant-ligatures: none; color: #d9d3df; height: 300px; font-size: 12px">
+<div style="height: 20px; white-space: pre; overflow: hidden;">som2@som2omarchy <span style="color: #8fd6a2">~/d/ghostty</span>&gt; echo <span style="text-decoration: underline; text-underline-offset: 3px">にほんご</span><span style="display: inline-block; width: 8px; height: 18px; vertical-align: -4px; background: #f3eef6"></span></div>
+<div style="height: 20px; display: flex; align-items: center"><div style="flex: 1; height: 1px; background: #2a2431"></div></div>
+<div style="height: 20px; white-space: pre; overflow: hidden;">som2@som2omarchy <span style="color: #8fd6a2">~/d/ghostty</span>&gt; git switch -c blocks</div>
+<div style="height: 20px; white-space: pre; overflow: hidden; color: #cfc8d6;">Switched to a new branch 'blocks'</div>
+<div style="height: 20px; display: flex; align-items: center"><div style="flex: 1; height: 1px; background: #2a2431"></div></div>
+<div style="height: 20px; white-space: pre; overflow: hidden;">som2@som2omarchy <span style="color: #8fd6a2">~/d/ghostty</span>&gt; ls src/renderer</div>
+<div style="height: 20px; white-space: pre; overflow: hidden; color: #cfc8d6;">DisplayLink.zig  OpenGL.zig  State.zig</div>
+<div style="height: 20px; white-space: pre; overflow: hidden; color: #cfc8d6;">Dmabuf.zig       Options.zig Thread.zig</div>
+</div>
+</div>
+<div style="display: flex; flex-direction: column; gap: 10px; min-width: 0">
+<div style="display: flex; justify-content: space-between; gap: 12px; align-items: baseline"><span style="font-size: 14px; color: #f3eef6; font-weight: 600">Unfocused split: hollow cursor</span><span style="font-family: 'JetBrains Mono', monospace; font-size: 12px; color: #948b9c; white-space: nowrap">bottom</span></div>
+<div style="position: relative; box-sizing: border-box; background: #15111b; border: 1px solid #2a2431; border-radius: 10px; overflow: hidden; padding: 8px 10px; display: flex; flex-direction: column; font-family: 'JetBrains Mono', monospace; font-size: 13px; line-height: 20px; font-variant-ligatures: none; color: #d9d3df; height: 300px; font-size: 12px">
+<div style="flex: 1"></div><div style="height: 20px; display: flex; align-items: center"><div style="flex: 1; height: 1px; background: #2a2431"></div></div>
+<div style="height: 20px; white-space: pre; overflow: hidden;">som2@som2omarchy <span style="color: #8fd6a2">~/d/ghostty</span>&gt; ls src/renderer</div>
+<div style="height: 20px; white-space: pre; overflow: hidden; color: #cfc8d6;">DisplayLink.zig  OpenGL.zig  State.zig</div>
+<div style="height: 20px; white-space: pre; overflow: hidden; color: #cfc8d6;">Dmabuf.zig       Options.zig Thread.zig</div>
+<div style="height: 20px; display: flex; align-items: center"><div style="flex: 1; height: 1px; background: #2a2431"></div></div>
+<div style="height: 20px; white-space: pre; overflow: hidden;">som2@som2omarchy <span style="color: #8fd6a2">~/d/ghostty</span>&gt; git switch -c blocks</div>
+<div style="height: 20px; white-space: pre; overflow: hidden; color: #cfc8d6;">Switched to a new branch 'blocks'</div>
+<div style="height: 20px; display: flex; align-items: center"><div style="flex: 1; height: 1px; background: #2a2431"></div></div>
+<div style="height: 20px; white-space: pre; overflow: hidden;">som2@som2omarchy <span style="color: #8fd6a2">~/d/ghostty</span>&gt; <span style="display: inline-block; width: 8px; height: 18px; vertical-align: -4px; box-sizing: border-box; border: 1px solid #f3eef6"></span></div>
+</div>
+</div>
+</div>
+<div style="display: flex; flex-direction: column; border-top: 1px solid #2a2431">
+<div style="display: grid; grid-template-columns: minmax(0, 1.2fr) minmax(0, 1.8fr) minmax(0, 1.4fr); gap: 20px; padding: 10px 0; font-size: 12px; color: #948b9c; border-bottom: 1px solid #2a2431"><span>Feature</span><span>block-mode = top</span><span>block-mode = bottom</span></div>
+<div style="display: grid; grid-template-columns: minmax(0, 1.2fr) minmax(0, 1.8fr) minmax(0, 1.4fr); gap: 20px; padding: 11px 0; font-size: 13px; line-height: 1.5; border-bottom: 1px solid #1e1925"><span style="color: #f3eef6; font-weight: 600">Cursor styles and blink</span><span style="color: #c4bccb">Always on the right character in the current block, which sits at the top of the window.</span><span style="color: #c4bccb">As today.</span></div>
+<div style="display: grid; grid-template-columns: minmax(0, 1.2fr) minmax(0, 1.8fr) minmax(0, 1.4fr); gap: 20px; padding: 11px 0; font-size: 13px; line-height: 1.5; border-bottom: 1px solid #1e1925"><span style="color: #f3eef6; font-weight: 600">Cursor colour, text colour, opacity, thickness</span><span style="color: #c4bccb">As today.</span><span style="color: #c4bccb">As today.</span></div>
+<div style="display: grid; grid-template-columns: minmax(0, 1.2fr) minmax(0, 1.8fr) minmax(0, 1.4fr); gap: 20px; padding: 11px 0; font-size: 13px; line-height: 1.5; border-bottom: 1px solid #1e1925"><span style="color: #f3eef6; font-weight: 600">Hollow cursor in unfocused splits</span><span style="color: #c4bccb">As today.</span><span style="color: #c4bccb">As today.</span></div>
+<div style="display: grid; grid-template-columns: minmax(0, 1.2fr) minmax(0, 1.8fr) minmax(0, 1.4fr); gap: 20px; padding: 11px 0; font-size: 13px; line-height: 1.5; border-bottom: 1px solid #1e1925"><span style="color: #f3eef6; font-weight: 600">Input method composition (Japanese, Chinese, Korean)</span><span style="color: #c4bccb">Composition text appears at the cursor in the current block.</span><span style="color: #c4bccb">As today.</span></div>
+<div style="display: grid; grid-template-columns: minmax(0, 1.2fr) minmax(0, 1.8fr) minmax(0, 1.4fr); gap: 20px; padding: 11px 0; font-size: 13px; line-height: 1.5; border-bottom: 1px solid #1e1925"><span style="color: #f3eef6; font-weight: 600">Input method candidate window</span><span style="color: #c4bccb">Opens next to the cursor, near the top of the window.</span><span style="color: #c4bccb">As today.</span></div>
+<div style="display: grid; grid-template-columns: minmax(0, 1.2fr) minmax(0, 1.8fr) minmax(0, 1.4fr); gap: 20px; padding: 11px 0; font-size: 13px; line-height: 1.5; border-bottom: 1px solid #1e1925"><span style="color: #f3eef6; font-weight: 600">Click to move the cursor at the prompt</span><span style="color: #c4bccb">Works on the current prompt. Clicking a rule does nothing.</span><span style="color: #c4bccb">As today.</span></div>
+<div style="display: grid; grid-template-columns: minmax(0, 1.2fr) minmax(0, 1.8fr) minmax(0, 1.4fr); gap: 20px; padding: 11px 0; font-size: 13px; line-height: 1.5; border-bottom: 1px solid #1e1925"><span style="color: #f3eef6; font-weight: 600">Shaders that react to the cursor (trails, glows)</span><span style="color: #c4bccb">Follow the cursor’s position on screen.</span><span style="color: #c4bccb">As today.</span></div>
+<div style="display: grid; grid-template-columns: minmax(0, 1.2fr) minmax(0, 1.8fr) minmax(0, 1.4fr); gap: 20px; padding: 11px 0; font-size: 13px; line-height: 1.5; border-bottom: 1px solid #1e1925"><span style="color: #f3eef6; font-weight: 600">Keyboard, keybindings, key tables, key remapping</span><span style="color: #c4bccb">As today. Typing never depends on layout.</span><span style="color: #c4bccb">As today.</span></div>
+<div style="display: grid; grid-template-columns: minmax(0, 1.2fr) minmax(0, 1.8fr) minmax(0, 1.4fr); gap: 20px; padding: 11px 0; font-size: 13px; line-height: 1.5; border-bottom: 1px solid #1e1925"><span style="color: #f3eef6; font-weight: 600">Hide mouse while typing, read-only mode, secure input</span><span style="color: #c4bccb">As today.</span><span style="color: #c4bccb">As today.</span></div>
+</div>
+</div>
+
+</body>
+</html>

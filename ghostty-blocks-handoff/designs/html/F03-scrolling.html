@@ -1,0 +1,85 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Coverage — scrolling and scrollbar</title>
+
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&amp;family=JetBrains+Mono:wght@400;500;700&amp;display=swap" rel="stylesheet">
+<style>
+body{margin:0;background:#0d0a11}
+a{color:#f3c3da}a:hover{color:#ffffff}
+
+</style>
+
+</head>
+<body>
+
+
+<div style="width: 1600px; height: 1160px; box-sizing: border-box; padding: 56px 64px; display: flex; flex-direction: column; gap: 30px; background: #0d0a11; color: #d9d3df; font-family: Inter, system-ui, sans-serif; overflow: hidden">
+<div style="display: flex; flex-direction: column; gap: 10px"><div style="font-family: 'JetBrains Mono', monospace; font-size: 12px; letter-spacing: 0.12em; color: #948b9c">FEATURE COVERAGE · 03</div><h2 style="margin: 0; font-size: 32px; line-height: 1.15; font-weight: 700; color: #f3eef6; letter-spacing: -0.01em">Scrolling, prompts and the scrollbar</h2><p style="margin: 0; max-width: 900px; font-size: 16px; line-height: 1.6; color: #b9b1c1">In both modes the current block stays visible while you scroll, like Warp: only history moves. In top mode scrolling follows what you see, so down the screen always means older history.</p></div>
+<div style="display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 28px">
+<div style="display: flex; flex-direction: column; gap: 10px; min-width: 0">
+<div style="display: flex; justify-content: space-between; gap: 12px; align-items: baseline"><span style="font-size: 14px; color: #f3eef6; font-weight: 600">Following the current prompt</span><span style="font-family: 'JetBrains Mono', monospace; font-size: 12px; color: #948b9c; white-space: nowrap">top · thumb at top</span></div>
+<div style="position: relative; box-sizing: border-box; background: #15111b; border: 1px solid #2a2431; border-radius: 10px; overflow: hidden; padding: 8px 10px; display: flex; flex-direction: column; font-family: 'JetBrains Mono', monospace; font-size: 13px; line-height: 20px; font-variant-ligatures: none; color: #d9d3df; height: 300px; font-size: 12px; padding-right: 16px">
+<div style="height: 20px; white-space: pre; overflow: hidden;">som2@som2omarchy <span style="color: #8fd6a2">~/d/ghostty</span>&gt; <span style="display: inline-block; width: 8px; height: 18px; vertical-align: -4px; background: #f3eef6"></span></div>
+<div style="height: 20px; display: flex; align-items: center"><div style="flex: 1; height: 1px; background: #2a2431"></div></div>
+<div style="height: 20px; white-space: pre; overflow: hidden;">som2@som2omarchy <span style="color: #8fd6a2">~/d/ghostty</span>&gt; git switch -c blocks</div>
+<div style="height: 20px; white-space: pre; overflow: hidden; color: #cfc8d6;">Switched to a new branch 'blocks'</div>
+<div style="height: 20px; display: flex; align-items: center"><div style="flex: 1; height: 1px; background: #2a2431"></div></div>
+<div style="height: 20px; white-space: pre; overflow: hidden;">som2@som2omarchy <span style="color: #8fd6a2">~/d/ghostty</span>&gt; ls src/renderer</div>
+<div style="height: 20px; white-space: pre; overflow: hidden; color: #cfc8d6;">DisplayLink.zig  OpenGL.zig  State.zig</div>
+<div style="height: 20px; white-space: pre; overflow: hidden; color: #cfc8d6;">Dmabuf.zig       Options.zig Thread.zig</div>
+<div style="height: 20px; display: flex; align-items: center"><div style="flex: 1; height: 1px; background: #2a2431"></div></div>
+<div style="height: 20px; white-space: pre; overflow: hidden;">som2@som2omarchy <span style="color: #8fd6a2">~/devcave</span>&gt; cd ghostty</div>
+<div style="position: absolute; right: 3px; top: 8px; width: 5px; height: 60px; border-radius: 3px; background: #5f5768"></div></div>
+</div>
+<div style="display: flex; flex-direction: column; gap: 10px; min-width: 0">
+<div style="display: flex; justify-content: space-between; gap: 12px; align-items: baseline"><span style="font-size: 14px; color: #f3eef6; font-weight: 600">Scrolled into history, prompt stays put</span><span style="font-family: 'JetBrains Mono', monospace; font-size: 12px; color: #948b9c; white-space: nowrap">top · thumb lower</span></div>
+<div style="position: relative; box-sizing: border-box; background: #15111b; border: 1px solid #2a2431; border-radius: 10px; overflow: hidden; padding: 8px 10px; display: flex; flex-direction: column; font-family: 'JetBrains Mono', monospace; font-size: 13px; line-height: 20px; font-variant-ligatures: none; color: #d9d3df; height: 300px; font-size: 12px; padding-right: 16px">
+<div style="height: 20px; white-space: pre; overflow: hidden;">som2@som2omarchy <span style="color: #8fd6a2">~/d/ghostty</span>&gt; <span style="display: inline-block; width: 8px; height: 18px; vertical-align: -4px; background: #f3eef6"></span></div>
+<div style="height: 20px; display: flex; align-items: center"><div style="flex: 1; height: 1px; background: #2a2431"></div></div>
+<div style="height: 20px; white-space: pre; overflow: hidden; color: #cfc8d6;">Metal.zig        Overlay.zig backend.zig</div>
+<div style="height: 20px; display: flex; align-items: center"><div style="flex: 1; height: 1px; background: #2a2431"></div></div>
+<div style="height: 20px; white-space: pre; overflow: hidden;">som2@som2omarchy <span style="color: #8fd6a2">~/devcave</span>&gt; cd ghostty</div>
+<div style="height: 20px; display: flex; align-items: center"><div style="flex: 1; height: 1px; background: #2a2431"></div></div>
+<div style="height: 20px; white-space: pre; overflow: hidden;">som2@som2omarchy <span style="color: #8fd6a2">~/devcave</span>&gt; ls</div>
+<div style="height: 20px; white-space: pre; overflow: hidden; color: #cfc8d6;">claude-agent-acp  codex  Endo  flea</div>
+<div style="height: 20px; white-space: pre; overflow: hidden; color: #cfc8d6;">ghostty  omarchy-setup  warp  zed</div>
+<div style="height: 20px; display: flex; align-items: center"><div style="flex: 1; height: 1px; background: #2a2431"></div></div>
+<div style="height: 20px; white-space: pre; overflow: hidden;">som2@som2omarchy <span style="color: #8fd6a2">~</span>&gt; cd ~/devcave</div>
+<div style="position: absolute; right: 3px; top: 170px; width: 5px; height: 60px; border-radius: 3px; background: #5f5768"></div></div>
+</div>
+<div style="display: flex; flex-direction: column; gap: 10px; min-width: 0">
+<div style="display: flex; justify-content: space-between; gap: 12px; align-items: baseline"><span style="font-size: 14px; color: #f3eef6; font-weight: 600">Scrolled back, prompt stays pinned</span><span style="font-family: 'JetBrains Mono', monospace; font-size: 12px; color: #948b9c; white-space: nowrap">bottom</span></div>
+<div style="position: relative; box-sizing: border-box; background: #15111b; border: 1px solid #2a2431; border-radius: 10px; overflow: hidden; padding: 8px 10px; display: flex; flex-direction: column; font-family: 'JetBrains Mono', monospace; font-size: 13px; line-height: 20px; font-variant-ligatures: none; color: #d9d3df; height: 300px; font-size: 12px; padding-right: 16px">
+<div style="height: 20px; white-space: pre; overflow: hidden;">som2@som2omarchy <span style="color: #8fd6a2">~/devcave</span>&gt; ls</div>
+<div style="height: 20px; white-space: pre; overflow: hidden; color: #cfc8d6;">claude-agent-acp  codex  Endo  flea</div>
+<div style="height: 20px; white-space: pre; overflow: hidden; color: #cfc8d6;">ghostty  omarchy-setup  warp  zed</div>
+<div style="height: 20px; display: flex; align-items: center"><div style="flex: 1; height: 1px; background: #2a2431"></div></div>
+<div style="height: 20px; white-space: pre; overflow: hidden;">som2@som2omarchy <span style="color: #8fd6a2">~/devcave</span>&gt; cd ghostty</div>
+<div style="height: 20px; display: flex; align-items: center"><div style="flex: 1; height: 1px; background: #2a2431"></div></div>
+<div style="height: 20px; white-space: pre; overflow: hidden;">som2@som2omarchy <span style="color: #8fd6a2">~/d/ghostty</span>&gt; ls src/renderer</div>
+<div style="height: 20px; white-space: pre; overflow: hidden; color: #cfc8d6;">DisplayLink.zig  OpenGL.zig  State.zig</div>
+<div style="height: 20px; white-space: pre; overflow: hidden; color: #cfc8d6;">Dmabuf.zig       Options.zig Thread.zig</div>
+<div style="flex: 1"></div><div style="height: 20px; display: flex; align-items: center"><div style="flex: 1; height: 1px; background: #2a2431"></div></div>
+<div style="height: 20px; white-space: pre; overflow: hidden;">som2@som2omarchy <span style="color: #8fd6a2">~/d/ghostty</span>&gt; git st<span style="display: inline-block; width: 8px; height: 18px; vertical-align: -4px; background: #f3eef6"></span></div>
+<div style="position: absolute; right: 3px; top: 60px; width: 5px; height: 60px; border-radius: 3px; background: #5f5768"></div></div>
+</div>
+</div>
+<div style="display: flex; flex-direction: column; border-top: 1px solid #2a2431">
+<div style="display: grid; grid-template-columns: minmax(0, 1.2fr) minmax(0, 1.8fr) minmax(0, 1.4fr); gap: 20px; padding: 10px 0; font-size: 12px; color: #948b9c; border-bottom: 1px solid #2a2431"><span>Feature</span><span>block-mode = top</span><span>block-mode = bottom</span></div>
+<div style="display: grid; grid-template-columns: minmax(0, 1.2fr) minmax(0, 1.8fr) minmax(0, 1.4fr); gap: 20px; padding: 11px 0; font-size: 13px; line-height: 1.5; border-bottom: 1px solid #1e1925"><span style="color: #f3eef6; font-weight: 600">Mouse wheel and trackpad</span><span style="color: #c4bccb">Down shows older blocks. The current block stays pinned at the top.</span><span style="color: #c4bccb">Up shows older blocks. The current block stays pinned at the bottom.</span></div>
+<div style="display: grid; grid-template-columns: minmax(0, 1.2fr) minmax(0, 1.8fr) minmax(0, 1.4fr); gap: 20px; padding: 11px 0; font-size: 13px; line-height: 1.5; border-bottom: 1px solid #1e1925"><span style="color: #f3eef6; font-weight: 600">Page up / down, scroll by lines or fraction</span><span style="color: #c4bccb">Same rule as the wheel.</span><span style="color: #c4bccb">Same rule as the wheel.</span></div>
+<div style="display: grid; grid-template-columns: minmax(0, 1.2fr) minmax(0, 1.8fr) minmax(0, 1.4fr); gap: 20px; padding: 11px 0; font-size: 13px; line-height: 1.5; border-bottom: 1px solid #1e1925"><span style="color: #f3eef6; font-weight: 600">Jump to previous / next prompt</span><span style="color: #c4bccb">Next = the block below on screen (older). Previous = the block above (newer).</span><span style="color: #c4bccb">As today.</span></div>
+<div style="display: grid; grid-template-columns: minmax(0, 1.2fr) minmax(0, 1.8fr) minmax(0, 1.4fr); gap: 20px; padding: 11px 0; font-size: 13px; line-height: 1.5; border-bottom: 1px solid #1e1925"><span style="color: #f3eef6; font-weight: 600">Scroll to top / scroll to bottom</span><span style="color: #c4bccb">Follow the screen: top = current prompt, bottom = oldest history.</span><span style="color: #c4bccb">As today.</span></div>
+<div style="display: grid; grid-template-columns: minmax(0, 1.2fr) minmax(0, 1.8fr) minmax(0, 1.4fr); gap: 20px; padding: 11px 0; font-size: 13px; line-height: 1.5; border-bottom: 1px solid #1e1925"><span style="color: #f3eef6; font-weight: 600">Return to the prompt on keystroke / on output</span><span style="color: #c4bccb">Returns to the current prompt.</span><span style="color: #c4bccb">As today.</span></div>
+<div style="display: grid; grid-template-columns: minmax(0, 1.2fr) minmax(0, 1.8fr) minmax(0, 1.4fr); gap: 20px; padding: 11px 0; font-size: 13px; line-height: 1.5; border-bottom: 1px solid #1e1925"><span style="color: #f3eef6; font-weight: 600">Scroll to selection, scroll to row</span><span style="color: #c4bccb">The target appears at the top of history, under the current block.</span><span style="color: #c4bccb">The target appears in history, above the current block.</span></div>
+<div style="display: grid; grid-template-columns: minmax(0, 1.2fr) minmax(0, 1.8fr) minmax(0, 1.4fr); gap: 20px; padding: 11px 0; font-size: 13px; line-height: 1.5; border-bottom: 1px solid #1e1925"><span style="color: #f3eef6; font-weight: 600">Scrollbar</span><span style="color: #c4bccb">Mirrored: the thumb is at the top while following and moves down into history.</span><span style="color: #c4bccb">As today.</span></div>
+<div style="display: grid; grid-template-columns: minmax(0, 1.2fr) minmax(0, 1.8fr) minmax(0, 1.4fr); gap: 20px; padding: 11px 0; font-size: 13px; line-height: 1.5; border-bottom: 1px solid #1e1925"><span style="color: #f3eef6; font-weight: 600">Scrollback limit reached</span><span style="color: #c4bccb">The oldest blocks disappear from the bottom of history.</span><span style="color: #c4bccb">The oldest blocks disappear from the top, as today.</span></div>
+<div style="display: grid; grid-template-columns: minmax(0, 1.2fr) minmax(0, 1.8fr) minmax(0, 1.4fr); gap: 20px; padding: 11px 0; font-size: 13px; line-height: 1.5; border-bottom: 1px solid #1e1925"><span style="color: #f3eef6; font-weight: 600">Current block taller than the window</span><span style="color: #c4bccb">Scrolling moves through its own output first, then into history with its prompt held at the top.</span><span style="color: #c4bccb">Same, with its newest line (where the cursor is) held at the bottom.</span></div>
+<div style="display: grid; grid-template-columns: minmax(0, 1.2fr) minmax(0, 1.8fr) minmax(0, 1.4fr); gap: 20px; padding: 11px 0; font-size: 13px; line-height: 1.5; border-bottom: 1px solid #1e1925"><span style="color: #f3eef6; font-weight: 600">Wheel inside full-screen apps (less, vim)</span><span style="color: #c4bccb">As today.</span><span style="color: #c4bccb">As today.</span></div>
+</div>
+</div>
+
+</body>
+</html>

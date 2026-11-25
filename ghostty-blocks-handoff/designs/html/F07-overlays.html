@@ -1,0 +1,80 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Coverage — overlays</title>
+
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&amp;family=JetBrains+Mono:wght@400;500;700&amp;display=swap" rel="stylesheet">
+<style>
+body{margin:0;background:#0d0a11}
+a{color:#f3c3da}a:hover{color:#ffffff}
+
+</style>
+
+</head>
+<body>
+
+
+<div style="width: 1600px; height: 1160px; box-sizing: border-box; padding: 56px 64px; display: flex; flex-direction: column; gap: 30px; background: #0d0a11; color: #d9d3df; font-family: Inter, system-ui, sans-serif; overflow: hidden">
+<div style="display: flex; flex-direction: column; gap: 10px"><div style="font-family: 'JetBrains Mono', monospace; font-size: 12px; letter-spacing: 0.12em; color: #948b9c">FEATURE COVERAGE · 07</div><h2 style="margin: 0; font-size: 32px; line-height: 1.15; font-weight: 700; color: #f3eef6; letter-spacing: -0.01em">Overlays and indicators</h2><p style="margin: 0; max-width: 900px; font-size: 16px; line-height: 1.6; color: #b9b1c1">Every overlay looks and behaves exactly as today in both modes. The only overlay that moves is the search box (board 04).</p></div>
+<div style="display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 28px">
+<div style="display: flex; flex-direction: column; gap: 10px; min-width: 0">
+<div style="display: flex; justify-content: space-between; gap: 12px; align-items: baseline"><span style="font-size: 14px; color: #f3eef6; font-weight: 600">Progress bar + resize overlay</span><span style="font-family: 'JetBrains Mono', monospace; font-size: 12px; color: #948b9c; white-space: nowrap">top</span></div>
+<div style="position: relative; box-sizing: border-box; background: #15111b; border: 1px solid #2a2431; border-radius: 10px; overflow: hidden; padding: 8px 10px; display: flex; flex-direction: column; font-family: 'JetBrains Mono', monospace; font-size: 13px; line-height: 20px; font-variant-ligatures: none; color: #d9d3df; height: 300px; font-size: 12px">
+<div style="height: 20px; white-space: pre; overflow: hidden;">som2@som2omarchy <span style="color: #8fd6a2">~/d/ghostty</span>&gt; zig build</div>
+<div style="height: 20px; white-space: pre; overflow: hidden; color: #cfc8d6;">[3/9] compile exe ghostty<span style="display: inline-block; width: 8px; height: 18px; vertical-align: -4px; background: #f3eef6"></span></div>
+<div style="height: 20px; display: flex; align-items: center"><div style="flex: 1; height: 1px; background: #2a2431"></div></div>
+<div style="height: 20px; white-space: pre; overflow: hidden;">som2@som2omarchy <span style="color: #8fd6a2">~/d/ghostty</span>&gt; git switch -c blocks</div>
+<div style="height: 20px; white-space: pre; overflow: hidden; color: #cfc8d6;">Switched to a new branch 'blocks'</div>
+<div style="height: 20px; display: flex; align-items: center"><div style="flex: 1; height: 1px; background: #2a2431"></div></div>
+<div style="height: 20px; white-space: pre; overflow: hidden;">som2@som2omarchy <span style="color: #8fd6a2">~/d/ghostty</span>&gt; ls src/renderer</div>
+<div style="height: 20px; white-space: pre; overflow: hidden; color: #cfc8d6;">DisplayLink.zig  OpenGL.zig  State.zig</div>
+<div style="height: 20px; white-space: pre; overflow: hidden; color: #cfc8d6;">Dmabuf.zig       Options.zig Thread.zig</div>
+<div style="position: absolute; left: 0; right: 0; top: 0; height: 3px; background: #2a2431"><div style="width: 45%; height: 3px; background: #8fb8ff"></div></div><div style="position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); padding: 8px 14px; border-radius: 8px; background: #231d2b; border: 1px solid #3a3146; font-family: Inter, sans-serif; font-size: 13px; color: #d9d3df">132 × 41</div></div>
+</div>
+<div style="display: flex; flex-direction: column; gap: 10px; min-width: 0">
+<div style="display: flex; justify-content: space-between; gap: 12px; align-items: baseline"><span style="font-size: 14px; color: #f3eef6; font-weight: 600">Child exited bar + read-only badge</span><span style="font-family: 'JetBrains Mono', monospace; font-size: 12px; color: #948b9c; white-space: nowrap">bottom</span></div>
+<div style="position: relative; box-sizing: border-box; background: #15111b; border: 1px solid #2a2431; border-radius: 10px; overflow: hidden; padding: 8px 10px; display: flex; flex-direction: column; font-family: 'JetBrains Mono', monospace; font-size: 13px; line-height: 20px; font-variant-ligatures: none; color: #d9d3df; height: 300px; font-size: 12px">
+<div style="flex: 1"></div><div style="height: 20px; display: flex; align-items: center"><div style="flex: 1; height: 1px; background: #2a2431"></div></div>
+<div style="height: 20px; white-space: pre; overflow: hidden;">som2@som2omarchy <span style="color: #8fd6a2">~/d/ghostty</span>&gt; ls src/renderer</div>
+<div style="height: 20px; white-space: pre; overflow: hidden; color: #cfc8d6;">DisplayLink.zig  OpenGL.zig  State.zig</div>
+<div style="height: 20px; white-space: pre; overflow: hidden; color: #cfc8d6;">Dmabuf.zig       Options.zig Thread.zig</div>
+<div style="height: 20px; display: flex; align-items: center"><div style="flex: 1; height: 1px; background: #2a2431"></div></div>
+<div style="height: 20px; white-space: pre; overflow: hidden;">som2@som2omarchy <span style="color: #8fd6a2">~/d/ghostty</span>&gt; git switch -c blocks</div>
+<div style="height: 20px; white-space: pre; overflow: hidden; color: #cfc8d6;">Switched to a new branch 'blocks'</div>
+<div style="height: 20px; display: flex; align-items: center"><div style="flex: 1; height: 1px; background: #2a2431"></div></div>
+<div style="height: 20px; white-space: pre; overflow: hidden;">som2@som2omarchy <span style="color: #8fd6a2">~/d/ghostty</span>&gt; exit</div>
+<div style="height: 20px; white-space: pre; overflow: hidden; color: #cfc8d6;"></div>
+<div style="position: absolute; left: 0; right: 0; bottom: 0; padding: 5px 12px; background: #2a1a24; border-top: 1px solid #3a3146; font-family: Inter, sans-serif; font-size: 12px; color: #d9d3df">Process exited. Press any key to close the terminal.</div><div style="position: absolute; right: 10px; top: 10px; padding: 3px 8px; border-radius: 6px; background: #231d2b; border: 1px solid #3a3146; font-family: Inter, sans-serif; font-size: 11px; color: #d9d3df">Read-only</div></div>
+</div>
+<div style="display: flex; flex-direction: column; gap: 10px; min-width: 0">
+<div style="display: flex; justify-content: space-between; gap: 12px; align-items: baseline"><span style="font-size: 14px; color: #f3eef6; font-weight: 600">Key sequence indicator</span><span style="font-family: 'JetBrains Mono', monospace; font-size: 12px; color: #948b9c; white-space: nowrap">top</span></div>
+<div style="position: relative; box-sizing: border-box; background: #15111b; border: 1px solid #2a2431; border-radius: 10px; overflow: hidden; padding: 8px 10px; display: flex; flex-direction: column; font-family: 'JetBrains Mono', monospace; font-size: 13px; line-height: 20px; font-variant-ligatures: none; color: #d9d3df; height: 300px; font-size: 12px">
+<div style="height: 20px; white-space: pre; overflow: hidden;">som2@som2omarchy <span style="color: #8fd6a2">~/d/ghostty</span>&gt; <span style="display: inline-block; width: 8px; height: 18px; vertical-align: -4px; background: #f3eef6"></span></div>
+<div style="height: 20px; display: flex; align-items: center"><div style="flex: 1; height: 1px; background: #2a2431"></div></div>
+<div style="height: 20px; white-space: pre; overflow: hidden;">som2@som2omarchy <span style="color: #8fd6a2">~/d/ghostty</span>&gt; git switch -c blocks</div>
+<div style="height: 20px; white-space: pre; overflow: hidden; color: #cfc8d6;">Switched to a new branch 'blocks'</div>
+<div style="height: 20px; display: flex; align-items: center"><div style="flex: 1; height: 1px; background: #2a2431"></div></div>
+<div style="height: 20px; white-space: pre; overflow: hidden;">som2@som2omarchy <span style="color: #8fd6a2">~/d/ghostty</span>&gt; ls src/renderer</div>
+<div style="height: 20px; white-space: pre; overflow: hidden; color: #cfc8d6;">DisplayLink.zig  OpenGL.zig  State.zig</div>
+<div style="height: 20px; white-space: pre; overflow: hidden; color: #cfc8d6;">Dmabuf.zig       Options.zig Thread.zig</div>
+<div style="position: absolute; left: 50%; bottom: 40px; transform: translateX(-50%); padding: 4px 10px; border-radius: 6px; background: #231d2b; border: 1px solid #3a3146; font-family: 'JetBrains Mono', monospace; font-size: 11px; color: #d9d3df">ctrl+a →</div></div>
+</div>
+</div>
+<div style="display: flex; flex-direction: column; border-top: 1px solid #2a2431">
+<div style="display: grid; grid-template-columns: minmax(0, 1.2fr) minmax(0, 1.8fr) minmax(0, 1.4fr); gap: 20px; padding: 10px 0; font-size: 12px; color: #948b9c; border-bottom: 1px solid #2a2431"><span>Feature</span><span>block-mode = top</span><span>block-mode = bottom</span></div>
+<div style="display: grid; grid-template-columns: minmax(0, 1.2fr) minmax(0, 1.8fr) minmax(0, 1.4fr); gap: 20px; padding: 11px 0; font-size: 13px; line-height: 1.5; border-bottom: 1px solid #1e1925"><span style="color: #f3eef6; font-weight: 600">Progress bar (OSC 9;4)</span><span style="color: #c4bccb">Thin bar over the top edge; the prompt text stays readable.</span><span style="color: #c4bccb">As today.</span></div>
+<div style="display: grid; grid-template-columns: minmax(0, 1.2fr) minmax(0, 1.8fr) minmax(0, 1.4fr); gap: 20px; padding: 11px 0; font-size: 13px; line-height: 1.5; border-bottom: 1px solid #1e1925"><span style="color: #f3eef6; font-weight: 600">Resize overlay</span><span style="color: #c4bccb">As today.</span><span style="color: #c4bccb">As today.</span></div>
+<div style="display: grid; grid-template-columns: minmax(0, 1.2fr) minmax(0, 1.8fr) minmax(0, 1.4fr); gap: 20px; padding: 11px 0; font-size: 13px; line-height: 1.5; border-bottom: 1px solid #1e1925"><span style="color: #f3eef6; font-weight: 600">Read-only badge</span><span style="color: #c4bccb">As today.</span><span style="color: #c4bccb">As today.</span></div>
+<div style="display: grid; grid-template-columns: minmax(0, 1.2fr) minmax(0, 1.8fr) minmax(0, 1.4fr); gap: 20px; padding: 11px 0; font-size: 13px; line-height: 1.5; border-bottom: 1px solid #1e1925"><span style="color: #f3eef6; font-weight: 600">Key sequence / key table indicator</span><span style="color: #c4bccb">As today.</span><span style="color: #c4bccb">As today.</span></div>
+<div style="display: grid; grid-template-columns: minmax(0, 1.2fr) minmax(0, 1.8fr) minmax(0, 1.4fr); gap: 20px; padding: 11px 0; font-size: 13px; line-height: 1.5; border-bottom: 1px solid #1e1925"><span style="color: #f3eef6; font-weight: 600">“Process exited” bar</span><span style="color: #c4bccb">As today.</span><span style="color: #c4bccb">As today.</span></div>
+<div style="display: grid; grid-template-columns: minmax(0, 1.2fr) minmax(0, 1.8fr) minmax(0, 1.4fr); gap: 20px; padding: 11px 0; font-size: 13px; line-height: 1.5; border-bottom: 1px solid #1e1925"><span style="color: #f3eef6; font-weight: 600">Secure input indicator (macOS)</span><span style="color: #c4bccb">As today.</span><span style="color: #c4bccb">As today.</span></div>
+<div style="display: grid; grid-template-columns: minmax(0, 1.2fr) minmax(0, 1.8fr) minmax(0, 1.4fr); gap: 20px; padding: 11px 0; font-size: 13px; line-height: 1.5; border-bottom: 1px solid #1e1925"><span style="color: #f3eef6; font-weight: 600">Bell: system, audio, attention, title, border</span><span style="color: #c4bccb">As today.</span><span style="color: #c4bccb">As today.</span></div>
+<div style="display: grid; grid-template-columns: minmax(0, 1.2fr) minmax(0, 1.8fr) minmax(0, 1.4fr); gap: 20px; padding: 11px 0; font-size: 13px; line-height: 1.5; border-bottom: 1px solid #1e1925"><span style="color: #f3eef6; font-weight: 600">Command-finished notifications</span><span style="color: #c4bccb">As today.</span><span style="color: #c4bccb">As today.</span></div>
+<div style="display: grid; grid-template-columns: minmax(0, 1.2fr) minmax(0, 1.8fr) minmax(0, 1.4fr); gap: 20px; padding: 11px 0; font-size: 13px; line-height: 1.5; border-bottom: 1px solid #1e1925"><span style="color: #f3eef6; font-weight: 600">Inspector</span><span style="color: #c4bccb">As today.</span><span style="color: #c4bccb">As today.</span></div>
+<div style="display: grid; grid-template-columns: minmax(0, 1.2fr) minmax(0, 1.8fr) minmax(0, 1.4fr); gap: 20px; padding: 11px 0; font-size: 13px; line-height: 1.5; border-bottom: 1px solid #1e1925"><span style="color: #f3eef6; font-weight: 600">Command palette, title prompts, config error dialog</span><span style="color: #c4bccb">As today.</span><span style="color: #c4bccb">As today.</span></div>
+</div>
+</div>
+
+</body>
+</html>

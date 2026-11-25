@@ -1,0 +1,80 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Ghostty Blocks — modes and fallbacks</title>
+
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&amp;family=JetBrains+Mono:wght@400;500;700&amp;display=swap" rel="stylesheet">
+<style>
+body{margin:0;background:#0d0a11}
+a{color:#f3c3da}a:hover{color:#ffffff}
+
+</style>
+
+</head>
+<body>
+
+
+<div style="width: 1200px; height: 1040px; box-sizing: border-box; padding: 56px 64px; display: flex; flex-direction: column; gap: 28px; background: #0d0a11; color: #d9d3df; font-family: Inter, system-ui, sans-serif; overflow: hidden">
+<div style="display: flex; flex-direction: column; gap: 10px"><div style="font-family: 'JetBrains Mono', monospace; font-size: 12px; letter-spacing: 0.12em; color: #948b9c">MODES</div><h2 style="margin: 0; font-size: 32px; line-height: 1.15; font-weight: 700; color: #f3eef6; letter-spacing: -0.01em">One setting, three layouts, one takeover</h2></div>
+<div style="display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 24px">
+<div style="display: flex; flex-direction: column; gap: 10px">
+<div style="font-size: 14px; color: #948b9c"><b style="color: #f3eef6">block-mode = off</b> · stock Ghostty, byte for byte</div>
+<div style="position: relative; box-sizing: border-box; background: #15111b; border: 1px solid #2a2431; border-radius: 10px; overflow: hidden; padding: 8px 10px; display: flex; flex-direction: column; font-family: 'JetBrains Mono', monospace; font-size: 13px; line-height: 20px; font-variant-ligatures: none; color: #d9d3df; height: 300px; font-size: 12px">
+<div style="flex: 1"></div><div style="height: 20px; white-space: pre; overflow: hidden;">som2@som2omarchy <span style="color: #8fd6a2">~/d/ghostty</span>&gt; ls src/renderer</div>
+<div style="height: 20px; white-space: pre; overflow: hidden; color: #cfc8d6;">DisplayLink.zig  OpenGL.zig  State.zig</div>
+<div style="height: 20px; white-space: pre; overflow: hidden;">som2@som2omarchy <span style="color: #8fd6a2">~/d/ghostty</span>&gt; git switch -c blocks</div>
+<div style="height: 20px; white-space: pre; overflow: hidden; color: #cfc8d6;">Switched to a new branch 'blocks'</div>
+<div style="height: 20px; white-space: pre; overflow: hidden;">som2@som2omarchy <span style="color: #8fd6a2">~/d/ghostty</span>&gt; <span style="display: inline-block; width: 8px; height: 18px; vertical-align: -4px; background: #f3eef6"></span></div>
+</div>
+</div>
+<div style="display: flex; flex-direction: column; gap: 10px">
+<div style="font-size: 14px; color: #948b9c"><b style="color: #f3eef6">block-mode = bottom</b> · normal direction, with blocks; prompt stays visible when scrolling</div>
+<div style="position: relative; box-sizing: border-box; background: #15111b; border: 1px solid #2a2431; border-radius: 10px; overflow: hidden; padding: 8px 10px; display: flex; flex-direction: column; font-family: 'JetBrains Mono', monospace; font-size: 13px; line-height: 20px; font-variant-ligatures: none; color: #d9d3df; height: 300px; font-size: 12px">
+<div style="flex: 1"></div><div style="height: 20px; display: flex; align-items: center"><div style="flex: 1; height: 1px; background: #2a2431"></div></div>
+<div style="height: 20px; white-space: pre; overflow: hidden;">som2@som2omarchy <span style="color: #8fd6a2">~/d/ghostty</span>&gt; ls src/renderer</div>
+<div style="height: 20px; white-space: pre; overflow: hidden; color: #cfc8d6;">DisplayLink.zig  OpenGL.zig  State.zig</div>
+<div style="height: 20px; display: flex; align-items: center"><div style="flex: 1; height: 1px; background: #2a2431"></div></div>
+<div style="height: 20px; white-space: pre; overflow: hidden;">som2@som2omarchy <span style="color: #8fd6a2">~/d/ghostty</span>&gt; git switch -c blocks</div>
+<div style="height: 20px; white-space: pre; overflow: hidden; color: #cfc8d6;">Switched to a new branch 'blocks'</div>
+<div style="height: 20px; display: flex; align-items: center"><div style="flex: 1; height: 1px; background: #2a2431"></div></div>
+<div style="height: 20px; white-space: pre; overflow: hidden;">som2@som2omarchy <span style="color: #8fd6a2">~/d/ghostty</span>&gt; <span style="display: inline-block; width: 8px; height: 18px; vertical-align: -4px; background: #f3eef6"></span></div>
+</div>
+</div>
+<div style="display: flex; flex-direction: column; gap: 10px">
+<div style="font-size: 14px; color: #948b9c"><b style="color: #f3eef6">block-mode = top</b> · current prompt pinned to the top, always visible</div>
+<div style="position: relative; box-sizing: border-box; background: #15111b; border: 1px solid #2a2431; border-radius: 10px; overflow: hidden; padding: 8px 10px; display: flex; flex-direction: column; font-family: 'JetBrains Mono', monospace; font-size: 13px; line-height: 20px; font-variant-ligatures: none; color: #d9d3df; height: 300px; font-size: 12px">
+<div style="height: 20px; white-space: pre; overflow: hidden;">som2@som2omarchy <span style="color: #8fd6a2">~/d/ghostty</span>&gt; <span style="display: inline-block; width: 8px; height: 18px; vertical-align: -4px; background: #f3eef6"></span></div>
+<div style="height: 20px; display: flex; align-items: center"><div style="flex: 1; height: 1px; background: #2a2431"></div></div>
+<div style="height: 20px; white-space: pre; overflow: hidden;">som2@som2omarchy <span style="color: #8fd6a2">~/d/ghostty</span>&gt; git switch -c blocks</div>
+<div style="height: 20px; white-space: pre; overflow: hidden; color: #cfc8d6;">Switched to a new branch 'blocks'</div>
+<div style="height: 20px; display: flex; align-items: center"><div style="flex: 1; height: 1px; background: #2a2431"></div></div>
+<div style="height: 20px; white-space: pre; overflow: hidden;">som2@som2omarchy <span style="color: #8fd6a2">~/d/ghostty</span>&gt; ls src/renderer</div>
+<div style="height: 20px; white-space: pre; overflow: hidden; color: #cfc8d6;">DisplayLink.zig  OpenGL.zig  State.zig</div>
+<div style="height: 20px; display: flex; align-items: center"><div style="flex: 1; height: 1px; background: #2a2431"></div></div>
+</div>
+</div>
+<div style="display: flex; flex-direction: column; gap: 10px">
+<div style="font-size: 14px; color: #948b9c"><b style="color: #f3eef6">Any mode, full-screen app</b> · alternate screen → the plain grid</div>
+<div style="position: relative; box-sizing: border-box; background: #15111b; border: 1px solid #2a2431; border-radius: 10px; overflow: hidden; padding: 8px 10px; display: flex; flex-direction: column; font-family: 'JetBrains Mono', monospace; font-size: 13px; line-height: 20px; font-variant-ligatures: none; color: #d9d3df; height: 300px; font-size: 12px">
+<div style="height: 20px; white-space: pre; overflow: hidden;"><span style="color: #5f5768">  1 </span><span style="color: #c79cf2">pub fn</span> <span style="color: #8fb8ff">layout</span>(</div>
+<div style="height: 20px; white-space: pre; overflow: hidden;"><span style="color: #5f5768">  2 </span>    list: *const PageList,</div>
+<div style="height: 20px; white-space: pre; overflow: hidden;"><span style="color: #5f5768">  3 </span>) Layout {</div>
+<div style="height: 20px; white-space: pre; overflow: hidden; color: #5f5768;">~</div>
+<div style="height: 20px; white-space: pre; overflow: hidden; color: #5f5768;">~</div>
+<div style="height: 20px; white-space: pre; overflow: hidden; color: #5f5768;">~</div>
+<div style="flex: 1"></div><div style="height: 20px; white-space: pre; overflow: hidden;"><span style="background: #2a2431">NORMAL  render_blocks.zig                 3,1 </span></div>
+</div>
+</div>
+</div>
+<div style="display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 24px">
+<div style="padding: 18px; border-radius: 10px; background: #15111b; border: 1px solid #2a2431; font-family: 'JetBrains Mono', monospace; font-size: 13px; line-height: 21px; white-space: pre; color: #d9d3df"><span style="color: #948b9c"># ~/.config/ghostty/config</span>
+block-mode = top    <span style="color: #948b9c"># off | bottom | top</span>
+
+<span style="color: #948b9c"># that’s it. reload_config switches it live.</span></div>
+<div style="display: flex; flex-direction: column; gap: 10px; font-size: 14px; line-height: 1.6; color: #b9b1c1"><div><b style="color: #f3eef6">Everything still works.</b> TUIs, selection, search, links, images, mouse, scrollback and splits all work. Page 2 covers every feature.</div><div><b style="color: #f3eef6">Full-screen TUIs</b> use the alternate screen, so the plain grid shows while they run and blocks come back when you quit.</div><div><b style="color: #f3eef6">Inline TUIs</b> (fzf --height, gum, progress bars) run inside the current block, exactly as today.</div><div><b style="color: #f3eef6">No prompt marks?</b> Without shell integration the terminal behaves as off.</div></div>
+</div>
+</div>
+
+</body>
+</html>

@@ -1,0 +1,70 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Coverage — screens, TUIs and images</title>
+
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&amp;family=JetBrains+Mono:wght@400;500;700&amp;display=swap" rel="stylesheet">
+<style>
+body{margin:0;background:#0d0a11}
+a{color:#f3c3da}a:hover{color:#ffffff}
+
+</style>
+
+</head>
+<body>
+
+
+<div style="width: 1600px; height: 1160px; box-sizing: border-box; padding: 56px 64px; display: flex; flex-direction: column; gap: 30px; background: #0d0a11; color: #d9d3df; font-family: Inter, system-ui, sans-serif; overflow: hidden">
+<div style="display: flex; flex-direction: column; gap: 10px"><div style="font-family: 'JetBrains Mono', monospace; font-size: 12px; letter-spacing: 0.12em; color: #948b9c">FEATURE COVERAGE · 06</div><h2 style="margin: 0; font-size: 32px; line-height: 1.15; font-weight: 700; color: #f3eef6; letter-spacing: -0.01em">Full-screen apps, inline TUIs, images and clearing</h2><p style="margin: 0; max-width: 900px; font-size: 16px; line-height: 1.6; color: #b9b1c1">Programs never see block mode. Full-screen apps get the plain grid, inline TUIs work in the current block, and images travel with their block.</p></div>
+<div style="display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 28px">
+<div style="display: flex; flex-direction: column; gap: 10px; min-width: 0">
+<div style="display: flex; justify-content: space-between; gap: 12px; align-items: baseline"><span style="font-size: 14px; color: #f3eef6; font-weight: 600">Alternate screen: the plain grid</span><span style="font-family: 'JetBrains Mono', monospace; font-size: 12px; color: #948b9c; white-space: nowrap">any mode</span></div>
+<div style="position: relative; box-sizing: border-box; background: #15111b; border: 1px solid #2a2431; border-radius: 10px; overflow: hidden; padding: 8px 10px; display: flex; flex-direction: column; font-family: 'JetBrains Mono', monospace; font-size: 13px; line-height: 20px; font-variant-ligatures: none; color: #d9d3df; height: 300px; font-size: 12px">
+<div style="height: 20px; white-space: pre; overflow: hidden;"><span style="color: #5f5768">  1 </span><span style="color: #c79cf2">pub fn</span> <span style="color: #8fb8ff">layout</span>(</div>
+<div style="height: 20px; white-space: pre; overflow: hidden;"><span style="color: #5f5768">  2 </span>    list: *const PageList,</div>
+<div style="height: 20px; white-space: pre; overflow: hidden;"><span style="color: #5f5768">  3 </span>    rows: usize,</div>
+<div style="height: 20px; white-space: pre; overflow: hidden;"><span style="color: #5f5768">  4 </span>    mode: Mode,</div>
+<div style="height: 20px; white-space: pre; overflow: hidden;"><span style="color: #5f5768">  5 </span>) ?[]DisplayRow {</div>
+<div style="height: 20px; white-space: pre; overflow: hidden;"><span style="color: #5f5768">  6 </span>    if (mode == .off) return null;</div>
+<div style="height: 20px; white-space: pre; overflow: hidden;"><span style="color: #5f5768">  7 </span>}</div>
+<div style="height: 20px; white-space: pre; overflow: hidden; color: #5f5768;">~</div>
+<div style="height: 20px; white-space: pre; overflow: hidden; color: #5f5768;">~</div>
+<div style="flex: 1"></div><div style="height: 20px; white-space: pre; overflow: hidden;"><span style="background: #2a2431">NORMAL  render_blocks.zig                 6,5 </span></div>
+</div>
+</div>
+<div style="display: flex; flex-direction: column; gap: 10px; min-width: 0">
+<div style="display: flex; justify-content: space-between; gap: 12px; align-items: baseline"><span style="font-size: 14px; color: #f3eef6; font-weight: 600">Kitty image moves with its block</span><span style="font-family: 'JetBrains Mono', monospace; font-size: 12px; color: #948b9c; white-space: nowrap">top</span></div>
+<div style="position: relative; box-sizing: border-box; background: #15111b; border: 1px solid #2a2431; border-radius: 10px; overflow: hidden; padding: 8px 10px; display: flex; flex-direction: column; font-family: 'JetBrains Mono', monospace; font-size: 13px; line-height: 20px; font-variant-ligatures: none; color: #d9d3df; height: 300px; font-size: 12px">
+<div style="height: 20px; white-space: pre; overflow: hidden;">som2@som2omarchy <span style="color: #8fd6a2">~/d/ghostty</span>&gt; <span style="display: inline-block; width: 8px; height: 18px; vertical-align: -4px; background: #f3eef6"></span></div>
+<div style="height: 20px; display: flex; align-items: center"><div style="flex: 1; height: 1px; background: #2a2431"></div></div>
+<div style="height: 20px; white-space: pre; overflow: hidden;">som2@som2omarchy <span style="color: #8fd6a2">~/d/ghostty</span>&gt; kitten icat logo.png</div>
+<div style="height: 100px; margin: 0 0 0 0; width: 180px; border-radius: 4px; background: linear-gradient(135deg, #3a2a4a, #1e3a3a); display: flex; align-items: center; justify-content: center; font-family: Inter, sans-serif; font-size: 11px; color: #948b9c">kitty image · 5 rows</div><div style="height: 20px; display: flex; align-items: center"><div style="flex: 1; height: 1px; background: #2a2431"></div></div>
+<div style="height: 20px; white-space: pre; overflow: hidden;">som2@som2omarchy <span style="color: #8fd6a2">~/d/ghostty</span>&gt; git switch -c blocks</div>
+<div style="height: 20px; white-space: pre; overflow: hidden; color: #cfc8d6;">Switched to a new branch 'blocks'</div>
+</div>
+</div>
+<div style="display: flex; flex-direction: column; gap: 10px; min-width: 0">
+<div style="display: flex; justify-content: space-between; gap: 12px; align-items: baseline"><span style="font-size: 14px; color: #f3eef6; font-weight: 600">After clear_screen</span><span style="font-family: 'JetBrains Mono', monospace; font-size: 12px; color: #948b9c; white-space: nowrap">top</span></div>
+<div style="position: relative; box-sizing: border-box; background: #15111b; border: 1px solid #2a2431; border-radius: 10px; overflow: hidden; padding: 8px 10px; display: flex; flex-direction: column; font-family: 'JetBrains Mono', monospace; font-size: 13px; line-height: 20px; font-variant-ligatures: none; color: #d9d3df; height: 300px; font-size: 12px">
+<div style="height: 20px; white-space: pre; overflow: hidden;">som2@som2omarchy <span style="color: #8fd6a2">~/d/ghostty</span>&gt; <span style="display: inline-block; width: 8px; height: 18px; vertical-align: -4px; background: #f3eef6"></span></div>
+<div style="flex: 1"></div></div>
+</div>
+</div>
+<div style="display: flex; flex-direction: column; border-top: 1px solid #2a2431">
+<div style="display: grid; grid-template-columns: minmax(0, 1.2fr) minmax(0, 1.8fr) minmax(0, 1.4fr); gap: 20px; padding: 10px 0; font-size: 12px; color: #948b9c; border-bottom: 1px solid #2a2431"><span>Feature</span><span>block-mode = top</span><span>block-mode = bottom</span></div>
+<div style="display: grid; grid-template-columns: minmax(0, 1.2fr) minmax(0, 1.8fr) minmax(0, 1.4fr); gap: 20px; padding: 11px 0; font-size: 13px; line-height: 1.5; border-bottom: 1px solid #1e1925"><span style="color: #f3eef6; font-weight: 600">Full-screen apps (vim, htop, lazygit, less, tmux)</span><span style="color: #c4bccb">The plain full grid while they run. Layout and scroll position return on exit.</span><span style="color: #c4bccb">Same.</span></div>
+<div style="display: grid; grid-template-columns: minmax(0, 1.2fr) minmax(0, 1.8fr) minmax(0, 1.4fr); gap: 20px; padding: 11px 0; font-size: 13px; line-height: 1.5; border-bottom: 1px solid #1e1925"><span style="color: #f3eef6; font-weight: 600">Inline TUIs (fzf --height, gum, progress bars, git add -p)</span><span style="color: #c4bccb">Run inside the current block, exactly as today.</span><span style="color: #c4bccb">As today.</span></div>
+<div style="display: grid; grid-template-columns: minmax(0, 1.2fr) minmax(0, 1.8fr) minmax(0, 1.4fr); gap: 20px; padding: 11px 0; font-size: 13px; line-height: 1.5; border-bottom: 1px solid #1e1925"><span style="color: #f3eef6; font-weight: 600">Flicker-free output (synchronized updates)</span><span style="color: #c4bccb">As today.</span><span style="color: #c4bccb">As today.</span></div>
+<div style="display: grid; grid-template-columns: minmax(0, 1.2fr) minmax(0, 1.8fr) minmax(0, 1.4fr); gap: 20px; padding: 11px 0; font-size: 13px; line-height: 1.5; border-bottom: 1px solid #1e1925"><span style="color: #f3eef6; font-weight: 600">Images (kitty graphics, kitten icat)</span><span style="color: #c4bccb">Move with their block. Clipped at window edges, never split by a rule.</span><span style="color: #c4bccb">As today.</span></div>
+<div style="display: grid; grid-template-columns: minmax(0, 1.2fr) minmax(0, 1.8fr) minmax(0, 1.4fr); gap: 20px; padding: 11px 0; font-size: 13px; line-height: 1.5; border-bottom: 1px solid #1e1925"><span style="color: #f3eef6; font-weight: 600">Clear screen action</span><span style="color: #c4bccb">History removed; only the current block remains.</span><span style="color: #c4bccb">As today.</span></div>
+<div style="display: grid; grid-template-columns: minmax(0, 1.2fr) minmax(0, 1.8fr) minmax(0, 1.4fr); gap: 20px; padding: 11px 0; font-size: 13px; line-height: 1.5; border-bottom: 1px solid #1e1925"><span style="color: #f3eef6; font-weight: 600">Shell clear / ctrl+L</span><span style="color: #c4bccb">Previous blocks remain in history.</span><span style="color: #c4bccb">As today.</span></div>
+<div style="display: grid; grid-template-columns: minmax(0, 1.2fr) minmax(0, 1.8fr) minmax(0, 1.4fr); gap: 20px; padding: 11px 0; font-size: 13px; line-height: 1.5; border-bottom: 1px solid #1e1925"><span style="color: #f3eef6; font-weight: 600">Reset</span><span style="color: #c4bccb">Classic, no rules, until the next prompt.</span><span style="color: #c4bccb">Same.</span></div>
+<div style="display: grid; grid-template-columns: minmax(0, 1.2fr) minmax(0, 1.8fr) minmax(0, 1.4fr); gap: 20px; padding: 11px 0; font-size: 13px; line-height: 1.5; border-bottom: 1px solid #1e1925"><span style="color: #f3eef6; font-weight: 600">Write screen / scrollback to file</span><span style="color: #c4bccb">Plain text in printed order, no rules.</span><span style="color: #c4bccb">Same.</span></div>
+<div style="display: grid; grid-template-columns: minmax(0, 1.2fr) minmax(0, 1.8fr) minmax(0, 1.4fr); gap: 20px; padding: 11px 0; font-size: 13px; line-height: 1.5; border-bottom: 1px solid #1e1925"><span style="color: #f3eef6; font-weight: 600">No shell integration (bare ssh, containers)</span><span style="color: #c4bccb">Classic, no rules.</span><span style="color: #c4bccb">Same.</span></div>
+<div style="display: grid; grid-template-columns: minmax(0, 1.2fr) minmax(0, 1.8fr) minmax(0, 1.4fr); gap: 20px; padding: 11px 0; font-size: 13px; line-height: 1.5; border-bottom: 1px solid #1e1925"><span style="color: #f3eef6; font-weight: 600">Window resize, font size change</span><span style="color: #c4bccb">Blocks reflow. No lost or extra rules.</span><span style="color: #c4bccb">Same.</span></div>
+</div>
+</div>
+
+</body>
+</html>

@@ -1,0 +1,44 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Ghostty Blocks — tokens</title>
+
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&amp;family=JetBrains+Mono:wght@400;500;700&amp;display=swap" rel="stylesheet">
+<style>
+body{margin:0;background:#0d0a11}
+a{color:#f3c3da}a:hover{color:#ffffff}
+
+</style>
+
+</head>
+<body>
+
+
+<div style="width: 1200px; height: 960px; box-sizing: border-box; padding: 56px 64px; display: flex; flex-direction: column; gap: 32px; background: #0d0a11; color: #d9d3df; font-family: Inter, system-ui, sans-serif; overflow: hidden">
+<div style="display: flex; flex-direction: column; gap: 10px"><div style="font-family: 'JetBrains Mono', monospace; font-size: 12px; letter-spacing: 0.12em; color: #948b9c">TOKENS</div><h2 style="margin: 0; font-size: 32px; line-height: 1.15; font-weight: 700; color: #f3eef6; letter-spacing: -0.01em">One setting. One derived colour.</h2><p style="margin: 0; max-width: 900px; font-size: 16px; line-height: 1.6; color: #b9b1c1">Block mode adds nothing to Ghostty’s look. It reuses every colour, font and padding value the theme already defines.</p></div>
+
+<div style="display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 16px">
+<div style="display: flex; flex-direction: column; gap: 10px"><div style="height: 72px; border-radius: 8px; background: #15111b; border: 1px solid #2a2431; display: block"></div><div style="font-family: 'JetBrains Mono', monospace; font-size: 13px; color: #f3eef6">block-mode</div><div style="font-family: 'JetBrains Mono', monospace; font-size: 12px; line-height: 1.6; color: #948b9c">off · bottom · top<br>the only new config key</div></div>
+
+<div style="display: flex; flex-direction: column; gap: 10px"><div style="height: 72px; border-radius: 8px; background: #2a2431"></div><div style="font-family: 'JetBrains Mono', monospace; font-size: 13px; color: #f3eef6">rule colour</div><div style="font-family: 'JetBrains Mono', monospace; font-size: 12px; line-height: 1.6; color: #948b9c">#2a2431<br>= mix(background, foreground, 10%) · follows the theme</div></div>
+
+<div style="display: flex; flex-direction: column; gap: 10px"><div style="height: 72px; border-radius: 8px; background: #15111b; border: 1px solid #2a2431"></div><div style="font-family: 'JetBrains Mono', monospace; font-size: 13px; color: #f3eef6">rule height</div><div style="font-family: 'JetBrains Mono', monospace; font-size: 12px; line-height: 1.6; color: #948b9c">1 terminal row<br>thin line, centred, full width</div></div>
+
+</div>
+<div style="display: flex; flex-direction: column; gap: 14px"><div style="font-family: 'JetBrains Mono', monospace; font-size: 12px; letter-spacing: 0.12em; color: #948b9c">INHERITED FROM YOUR GHOSTTY CONFIG</div>
+<div style="display: flex; flex-direction: column; border: 1px solid #2a2431; border-radius: 10px; overflow: hidden">
+<div style="display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); padding: 10px 16px; background: #15111b; color: #948b9c; font-size: 12px; font-family: 'JetBrains Mono', monospace"><span>key</span><span>default / example</span><span>role in block mode</span></div>
+<div style="display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); padding: 10px 16px; border-top: 1px solid #221c29; font-family: 'JetBrains Mono', monospace; font-size: 13px"><span style="color: #f3eef6">background</span><span>#15111b</span><span style="color: #948b9c">surface</span></div>
+<div style="display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); padding: 10px 16px; border-top: 1px solid #221c29; font-family: 'JetBrains Mono', monospace; font-size: 13px"><span style="color: #f3eef6">foreground</span><span>#d9d3df</span><span style="color: #948b9c">text</span></div>
+<div style="display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); padding: 10px 16px; border-top: 1px solid #221c29; font-family: 'JetBrains Mono', monospace; font-size: 13px"><span style="color: #f3eef6">palette 0–15</span><span>theme</span><span style="color: #948b9c">prompt + program colours</span></div>
+<div style="display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); padding: 10px 16px; border-top: 1px solid #221c29; font-family: 'JetBrains Mono', monospace; font-size: 13px"><span style="color: #f3eef6">cursor-*</span><span>style, colour, text, blink</span><span style="color: #948b9c">unchanged</span></div>
+<div style="display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); padding: 10px 16px; border-top: 1px solid #221c29; font-family: 'JetBrains Mono', monospace; font-size: 13px"><span style="color: #f3eef6">selection-*</span><span>unset = inverted</span><span style="color: #948b9c">unchanged</span></div>
+<div style="display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); padding: 10px 16px; border-top: 1px solid #221c29; font-family: 'JetBrains Mono', monospace; font-size: 13px"><span style="color: #f3eef6">search-*</span><span>#FFE082 / #F2A57E</span><span style="color: #948b9c">unchanged</span></div>
+<div style="display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); padding: 10px 16px; border-top: 1px solid #221c29; font-family: 'JetBrains Mono', monospace; font-size: 13px"><span style="color: #f3eef6">window-padding-*</span><span>2px default</span><span style="color: #948b9c">frames the rule</span></div>
+<div style="display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); padding: 10px 16px; border-top: 1px solid #221c29; font-family: 'JetBrains Mono', monospace; font-size: 13px"><span style="color: #f3eef6">font-*</span><span>terminal font</span><span style="color: #948b9c">rule sits in the grid</span></div>
+</div></div>
+</div>
+
+</body>
+</html>

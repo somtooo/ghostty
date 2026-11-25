@@ -1,0 +1,78 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Coverage — selection and clipboard</title>
+
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&amp;family=JetBrains+Mono:wght@400;500;700&amp;display=swap" rel="stylesheet">
+<style>
+body{margin:0;background:#0d0a11}
+a{color:#f3c3da}a:hover{color:#ffffff}
+
+</style>
+
+</head>
+<body>
+
+
+<div style="width: 1600px; height: 1160px; box-sizing: border-box; padding: 56px 64px; display: flex; flex-direction: column; gap: 30px; background: #0d0a11; color: #d9d3df; font-family: Inter, system-ui, sans-serif; overflow: hidden">
+<div style="display: flex; flex-direction: column; gap: 10px"><div style="font-family: 'JetBrains Mono', monospace; font-size: 12px; letter-spacing: 0.12em; color: #948b9c">FEATURE COVERAGE · 02</div><h2 style="margin: 0; font-size: 32px; line-height: 1.15; font-weight: 700; color: #f3eef6; letter-spacing: -0.01em">Selection and clipboard</h2><p style="margin: 0; max-width: 900px; font-size: 16px; line-height: 1.6; color: #b9b1c1">Selection follows the screen, like Warp: drag across as many blocks as you like and the highlight stays continuous. Copied text matches what you highlighted, top to bottom, and never contains a rule.</p></div>
+<div style="display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 28px">
+<div style="display: flex; flex-direction: column; gap: 10px; min-width: 0">
+<div style="display: flex; justify-content: space-between; gap: 12px; align-items: baseline"><span style="font-size: 14px; color: #f3eef6; font-weight: 600">Drag across blocks</span><span style="font-family: 'JetBrains Mono', monospace; font-size: 12px; color: #948b9c; white-space: nowrap">top · copies newer block first</span></div>
+<div style="position: relative; box-sizing: border-box; background: #15111b; border: 1px solid #2a2431; border-radius: 10px; overflow: hidden; padding: 8px 10px; display: flex; flex-direction: column; font-family: 'JetBrains Mono', monospace; font-size: 13px; line-height: 20px; font-variant-ligatures: none; color: #d9d3df; height: 300px; font-size: 12px">
+<div style="height: 20px; white-space: pre; overflow: hidden;">som2@som2omarchy <span style="color: #8fd6a2">~/d/ghostty</span>&gt; <span style="display: inline-block; width: 8px; height: 18px; vertical-align: -4px; background: #f3eef6"></span></div>
+<div style="height: 20px; display: flex; align-items: center"><div style="flex: 1; height: 1px; background: #2a2431"></div></div>
+<div style="height: 20px; white-space: pre; overflow: hidden;">som2@som2omarchy <span style="color: #8fd6a2">~/d/ghostty</span>&gt; git switch -c blocks</div>
+<div style="height: 20px; white-space: pre; overflow: hidden;">Switched to a new branch <span style="background: #3d3550">'blocks'</span></div>
+<div style="height: 20px; display: flex; align-items: center; background: #3d3550; margin: 0 -10px; padding: 0 10px"><div style="flex: 1; height: 1px; background: #5a4f6e"></div></div>
+<div style="height: 20px; white-space: pre; overflow: hidden; background: #3d3550; margin: 0 -10px; padding: 0 10px">som2@som2omarchy <span style="color: #8fd6a2">~/d/ghostty</span>&gt; ls src/renderer</div>
+<div style="height: 20px; white-space: pre; overflow: hidden; color: #cfc8d6;"><span style="background: #3d3550">DisplayLink.zig  OpenGL.zig</span>  State.zig</div>
+<div style="height: 20px; display: flex; align-items: center"><div style="flex: 1; height: 1px; background: #2a2431"></div></div>
+<div style="height: 20px; white-space: pre; overflow: hidden;">som2@som2omarchy <span style="color: #8fd6a2">~/devcave</span>&gt; cd ghostty</div>
+</div>
+</div>
+<div style="display: flex; flex-direction: column; gap: 10px; min-width: 0">
+<div style="display: flex; justify-content: space-between; gap: 12px; align-items: baseline"><span style="font-size: 14px; color: #f3eef6; font-weight: 600">Drag across blocks, as today</span><span style="font-family: 'JetBrains Mono', monospace; font-size: 12px; color: #948b9c; white-space: nowrap">bottom</span></div>
+<div style="position: relative; box-sizing: border-box; background: #15111b; border: 1px solid #2a2431; border-radius: 10px; overflow: hidden; padding: 8px 10px; display: flex; flex-direction: column; font-family: 'JetBrains Mono', monospace; font-size: 13px; line-height: 20px; font-variant-ligatures: none; color: #d9d3df; height: 300px; font-size: 12px">
+<div style="flex: 1"></div><div style="height: 20px; display: flex; align-items: center"><div style="flex: 1; height: 1px; background: #2a2431"></div></div>
+<div style="height: 20px; white-space: pre; overflow: hidden;">som2@som2omarchy <span style="color: #8fd6a2">~/d/ghostty</span>&gt; ls src/renderer</div>
+<div style="height: 20px; white-space: pre; overflow: hidden;">DisplayLink.zig  OpenGL.zig  <span style="background: #3d3550">State.zig</span></div>
+<div style="height: 20px; display: flex; align-items: center; background: #3d3550; margin: 0 -10px; padding: 0 10px"><div style="flex: 1; height: 1px; background: #5a4f6e"></div></div>
+<div style="height: 20px; white-space: pre; overflow: hidden; background: #3d3550; margin: 0 -10px; padding: 0 10px">som2@som2omarchy <span style="color: #8fd6a2">~/d/ghostty</span>&gt; git switch -c blocks</div>
+<div style="height: 20px; white-space: pre; overflow: hidden; color: #cfc8d6;"><span style="background: #3d3550">Switched to a new</span> branch 'blocks'</div>
+<div style="height: 20px; display: flex; align-items: center"><div style="flex: 1; height: 1px; background: #2a2431"></div></div>
+<div style="height: 20px; white-space: pre; overflow: hidden;">som2@som2omarchy <span style="color: #8fd6a2">~/d/ghostty</span>&gt; <span style="display: inline-block; width: 8px; height: 18px; vertical-align: -4px; background: #f3eef6"></span></div>
+</div>
+</div>
+<div style="display: flex; flex-direction: column; gap: 10px; min-width: 0">
+<div style="display: flex; justify-content: space-between; gap: 12px; align-items: baseline"><span style="font-size: 14px; color: #f3eef6; font-weight: 600">Triple-click selects the input only</span><span style="font-family: 'JetBrains Mono', monospace; font-size: 12px; color: #948b9c; white-space: nowrap">top</span></div>
+<div style="position: relative; box-sizing: border-box; background: #15111b; border: 1px solid #2a2431; border-radius: 10px; overflow: hidden; padding: 8px 10px; display: flex; flex-direction: column; font-family: 'JetBrains Mono', monospace; font-size: 13px; line-height: 20px; font-variant-ligatures: none; color: #d9d3df; height: 300px; font-size: 12px">
+<div style="height: 20px; white-space: pre; overflow: hidden;">som2@som2omarchy <span style="color: #8fd6a2">~/d/ghostty</span>&gt; <span style="display: inline-block; width: 8px; height: 18px; vertical-align: -4px; background: #f3eef6"></span></div>
+<div style="height: 20px; display: flex; align-items: center"><div style="flex: 1; height: 1px; background: #2a2431"></div></div>
+<div style="height: 20px; white-space: pre; overflow: hidden;">som2@som2omarchy <span style="color: #8fd6a2">~/d/ghostty</span>&gt; <span style="background: #3d3550">rg -n semantic_prompt src</span></div>
+<div style="height: 20px; white-space: pre; overflow: hidden; color: #cfc8d6;">src/terminal/page.zig:2292:  semantic_prompt</div>
+<div style="height: 20px; white-space: pre; overflow: hidden; color: #cfc8d6;">src/terminal/Screen.zig:84:  semantic_prompt</div>
+<div style="height: 20px; display: flex; align-items: center"><div style="flex: 1; height: 1px; background: #2a2431"></div></div>
+<div style="height: 20px; white-space: pre; overflow: hidden;">som2@som2omarchy <span style="color: #8fd6a2">~/d/ghostty</span>&gt; git switch -c blocks</div>
+<div style="height: 20px; white-space: pre; overflow: hidden; color: #cfc8d6;">Switched to a new branch 'blocks'</div>
+</div>
+</div>
+</div>
+<div style="display: flex; flex-direction: column; border-top: 1px solid #2a2431">
+<div style="display: grid; grid-template-columns: minmax(0, 1.2fr) minmax(0, 1.8fr) minmax(0, 1.4fr); gap: 20px; padding: 10px 0; font-size: 12px; color: #948b9c; border-bottom: 1px solid #2a2431"><span>Feature</span><span>block-mode = top</span><span>block-mode = bottom</span></div>
+<div style="display: grid; grid-template-columns: minmax(0, 1.2fr) minmax(0, 1.8fr) minmax(0, 1.4fr); gap: 20px; padding: 11px 0; font-size: 13px; line-height: 1.5; border-bottom: 1px solid #1e1925"><span style="color: #f3eef6; font-weight: 600">Click-drag selection</span><span style="color: #c4bccb">Selects what the pointer passes over, across blocks. Rules in between highlight too.</span><span style="color: #c4bccb">As today, across blocks. Rules in between highlight too.</span></div>
+<div style="display: grid; grid-template-columns: minmax(0, 1.2fr) minmax(0, 1.8fr) minmax(0, 1.4fr); gap: 20px; padding: 11px 0; font-size: 13px; line-height: 1.5; border-bottom: 1px solid #1e1925"><span style="color: #f3eef6; font-weight: 600">Double-click word</span><span style="color: #c4bccb">As today.</span><span style="color: #c4bccb">As today.</span></div>
+<div style="display: grid; grid-template-columns: minmax(0, 1.2fr) minmax(0, 1.8fr) minmax(0, 1.4fr); gap: 20px; padding: 11px 0; font-size: 13px; line-height: 1.5; border-bottom: 1px solid #1e1925"><span style="color: #f3eef6; font-weight: 600">Triple-click line</span><span style="color: #c4bccb">As today: selects only the command, or only the output line.</span><span style="color: #c4bccb">As today.</span></div>
+<div style="display: grid; grid-template-columns: minmax(0, 1.2fr) minmax(0, 1.8fr) minmax(0, 1.4fr); gap: 20px; padding: 11px 0; font-size: 13px; line-height: 1.5; border-bottom: 1px solid #1e1925"><span style="color: #f3eef6; font-weight: 600">Rectangle selection (alt / option drag)</span><span style="color: #c4bccb">The rectangle you draw on screen, across blocks.</span><span style="color: #c4bccb">As today.</span></div>
+<div style="display: grid; grid-template-columns: minmax(0, 1.2fr) minmax(0, 1.8fr) minmax(0, 1.4fr); gap: 20px; padding: 11px 0; font-size: 13px; line-height: 1.5; border-bottom: 1px solid #1e1925"><span style="color: #f3eef6; font-weight: 600">Select all</span><span style="color: #c4bccb">Selects the whole history; copies in printed order.</span><span style="color: #c4bccb">As today.</span></div>
+<div style="display: grid; grid-template-columns: minmax(0, 1.2fr) minmax(0, 1.8fr) minmax(0, 1.4fr); gap: 20px; padding: 11px 0; font-size: 13px; line-height: 1.5; border-bottom: 1px solid #1e1925"><span style="color: #f3eef6; font-weight: 600">Shift + arrows / page keys to adjust a selection</span><span style="color: #c4bccb">Moves the edge up and down the screen, crossing blocks.</span><span style="color: #c4bccb">As today.</span></div>
+<div style="display: grid; grid-template-columns: minmax(0, 1.2fr) minmax(0, 1.8fr) minmax(0, 1.4fr); gap: 20px; padding: 11px 0; font-size: 13px; line-height: 1.5; border-bottom: 1px solid #1e1925"><span style="color: #f3eef6; font-weight: 600">Dragging past the window edge</span><span style="color: #c4bccb">Auto-scrolls and keeps extending: down into older blocks, up toward the current prompt.</span><span style="color: #c4bccb">As today.</span></div>
+<div style="display: grid; grid-template-columns: minmax(0, 1.2fr) minmax(0, 1.8fr) minmax(0, 1.4fr); gap: 20px; padding: 11px 0; font-size: 13px; line-height: 1.5; border-bottom: 1px solid #1e1925"><span style="color: #f3eef6; font-weight: 600">Copy, copy-on-select, trim trailing spaces, all copy formats</span><span style="color: #c4bccb">What you highlighted, top to bottom on screen (newer block first). Rules add nothing.</span><span style="color: #c4bccb">Exactly as today. Rules add nothing.</span></div>
+<div style="display: grid; grid-template-columns: minmax(0, 1.2fr) minmax(0, 1.8fr) minmax(0, 1.4fr); gap: 20px; padding: 11px 0; font-size: 13px; line-height: 1.5; border-bottom: 1px solid #1e1925"><span style="color: #f3eef6; font-weight: 600">Selection colours, clear on typing / on copy</span><span style="color: #c4bccb">As today.</span><span style="color: #c4bccb">As today.</span></div>
+<div style="display: grid; grid-template-columns: minmax(0, 1.2fr) minmax(0, 1.8fr) minmax(0, 1.4fr); gap: 20px; padding: 11px 0; font-size: 13px; line-height: 1.5; border-bottom: 1px solid #1e1925"><span style="color: #f3eef6; font-weight: 600">Write selection to file; macOS Look Up / Quick Look</span><span style="color: #c4bccb">Same text as copy. Popover appears next to the selection.</span><span style="color: #c4bccb">As today.</span></div>
+</div>
+</div>
+
+</body>
+</html>

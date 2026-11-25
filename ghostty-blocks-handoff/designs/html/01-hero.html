@@ -1,0 +1,64 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Ghostty Blocks — hero</title>
+
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&amp;family=JetBrains+Mono:wght@400;500;700&amp;display=swap" rel="stylesheet">
+<style>
+body{margin:0;background:#0d0a11}
+a{color:#f3c3da}a:hover{color:#ffffff}
+
+</style>
+
+</head>
+<body>
+
+
+<div style="width: 1440px; height: 960px; box-sizing: border-box; padding: 64px; display: flex; gap: 56px; background: #0d0a11; color: #d9d3df; font-family: Inter, system-ui, sans-serif; overflow: hidden">
+<div style="width: 400px; flex-shrink: 0; display: flex; flex-direction: column; gap: 28px; padding-top: 24px">
+<div style="font-family: 'JetBrains Mono', monospace; font-size: 12px; letter-spacing: 0.12em; color: #948b9c">GHOSTTY · BLOCK MODE</div>
+<h1 style="margin: 0; font-size: 52px; line-height: 1.05; font-weight: 700; letter-spacing: -0.02em; color: #f3eef6">Blocks, pinned<br>top or bottom.</h1>
+<p style="margin: 0; font-size: 17px; line-height: 1.6; color: #b9b1c1">Two things, nothing else. Command output is grouped into blocks, and the current prompt can sit at the top or the bottom. Everything Ghostty already does keeps working.</p>
+<div style="display: flex; flex-direction: column; gap: 14px; margin-top: 8px">
+<div style="display: flex; gap: 14px; align-items: baseline"><span style="font-family: 'JetBrains Mono', monospace; font-size: 13px; color: #948b9c">01</span><span style="font-size: 15px; line-height: 1.5"><b style="color: #f3eef6">Programs never notice.</b> Blocks only change where rows appear on screen. Shells, TUIs and ssh behave exactly as today.</span></div>
+<div style="display: flex; gap: 14px; align-items: baseline"><span style="font-family: 'JetBrains Mono', monospace; font-size: 13px; color: #948b9c">02</span><span style="font-size: 15px; line-height: 1.5"><b style="color: #f3eef6">The shell draws the header.</b> Your prompt is the block title. Ghostty adds one thing: the line between blocks.</span></div>
+<div style="display: flex; gap: 14px; align-items: baseline"><span style="font-family: 'JetBrains Mono', monospace; font-size: 13px; color: #948b9c">03</span><span style="font-size: 15px; line-height: 1.5"><b style="color: #f3eef6">One font, one grid.</b> The line is drawn in the terminal’s own grid and font. Nothing else is added.</span></div>
+<div style="display: flex; gap: 14px; align-items: baseline"><span style="font-family: 'JetBrains Mono', monospace; font-size: 13px; color: #948b9c">04</span><span style="font-size: 15px; line-height: 1.5"><b style="color: #f3eef6">Theme-derived.</b> The line colour is mixed from background and foreground. Any theme works.</span></div>
+<div style="display: flex; gap: 14px; align-items: baseline"><span style="font-family: 'JetBrains Mono', monospace; font-size: 13px; color: #948b9c">05</span><span style="font-size: 15px; line-height: 1.5"><b style="color: #f3eef6">Degrade to classic.</b> No OSC 133 marks, or a full-screen app? It’s a plain terminal.</span></div>
+</div>
+<div style="margin-top: auto; font-family: 'JetBrains Mono', monospace; font-size: 13px; line-height: 1.7; color: #948b9c">block-mode = top</div>
+</div>
+<div style="position: relative; box-sizing: border-box; background: #15111b; border: 1px solid #2a2431; border-radius: 10px; overflow: hidden; padding: 8px 10px; display: flex; flex-direction: column; font-family: 'JetBrains Mono', monospace; font-size: 13px; line-height: 20px; font-variant-ligatures: none; color: #d9d3df; flex: 1; min-width: 0; padding: 12px 14px">
+<div style="height: 20px; white-space: pre; overflow: hidden;">som2@som2omarchy <span style="color: #8fd6a2">~/d/ghostty</span>&gt; zig build run -Doptimize=ReleaseFast<span style="display: inline-block; width: 8px; height: 18px; vertical-align: -4px; background: #f3eef6"></span></div>
+<div style="height: 20px; display: flex; align-items: center"><div style="flex: 1; height: 1px; background: #2a2431"></div></div>
+<div style="height: 20px; white-space: pre; overflow: hidden;">som2@som2omarchy <span style="color: #8fd6a2">~/d/ghostty</span> (main) <span style="color: #ff6e85">[1]</span>&gt; git switch -c blocks</div>
+<div style="height: 20px; white-space: pre; overflow: hidden; color: #cfc8d6;">Switched to a new branch 'blocks'</div>
+<div style="height: 20px; display: flex; align-items: center"><div style="flex: 1; height: 1px; background: #2a2431"></div></div>
+<div style="height: 20px; white-space: pre; overflow: hidden;">som2@som2omarchy <span style="color: #8fd6a2">~/d/ghostty</span> (main)&gt; zig build test -Dtest-filter="PromptIterator"</div>
+<div style="height: 20px; white-space: pre; overflow: hidden; color: #cfc8d6;">test</div>
+<div style="height: 20px; white-space: pre; overflow: hidden; color: #cfc8d6;">└─ run test 412/413 passed, <span style="color: #ff6e85">1 failed</span></div>
+<div style="height: 20px; white-space: pre; overflow: hidden; color: #ff6e85;">error: 'PageList.test.promptIterator left_up across pages' failed:</div>
+<div style="height: 20px; white-space: pre; overflow: hidden; color: #cfc8d6;">    expected 3, found 2</div>
+<div style="height: 20px; white-space: pre; overflow: hidden; color: #948b9c;">    src/terminal/PageList.zig:7188:5: 0x10f2a3c in test.promptIterator</div>
+<div style="height: 20px; white-space: pre; overflow: hidden; color: #ff6e85;">error: the following test command failed with exit code 1</div>
+<div style="height: 20px; display: flex; align-items: center"><div style="flex: 1; height: 1px; background: #2a2431"></div></div>
+<div style="height: 20px; white-space: pre; overflow: hidden;">som2@som2omarchy <span style="color: #8fd6a2">~/d/ghostty</span> (main)&gt; ls src/renderer</div>
+<div style="height: 20px; white-space: pre; overflow: hidden; color: #cfc8d6;">DisplayLink.zig  OpenGL.zig   State.zig    cell.zig     image.zig    metal     shaders</div>
+<div style="height: 20px; white-space: pre; overflow: hidden; color: #cfc8d6;">Dmabuf.zig       Options.zig  Thread.zig   cursor.zig   link.zig     opengl    shadertoy.zig</div>
+<div style="height: 20px; white-space: pre; overflow: hidden; color: #cfc8d6;">Metal.zig        Overlay.zig  backend.zig  generic.zig  message.zig  row.zig   size.zig</div>
+<div style="height: 20px; display: flex; align-items: center"><div style="flex: 1; height: 1px; background: #2a2431"></div></div>
+<div style="height: 20px; white-space: pre; overflow: hidden;">som2@som2omarchy <span style="color: #8fd6a2">~/devcave</span>&gt; cd ghostty</div>
+<div style="height: 20px; display: flex; align-items: center"><div style="flex: 1; height: 1px; background: #2a2431"></div></div>
+<div style="height: 20px; white-space: pre; overflow: hidden;">som2@som2omarchy <span style="color: #8fd6a2">~/devcave</span>&gt; ls</div>
+<div style="height: 20px; white-space: pre; overflow: hidden; color: #cfc8d6;">claude-agent-acp  claude-design-engine  codex  Colloid-icon-theme  Endo  endo-corgi-fix</div>
+<div style="height: 20px; white-space: pre; overflow: hidden; color: #cfc8d6;">Endo-fix-resolve  Endo-focus-mode  flea  ghostty  hex-voice-mcp  login-customization</div>
+<div style="height: 20px; white-space: pre; overflow: hidden; color: #cfc8d6;">omarchy-setup  opencode  orca  pi  quattrobar-autohide  recipes  reports  research_notes</div>
+<div style="height: 20px; white-space: pre; overflow: hidden; color: #cfc8d6;">review-logs  rove  rune  suzuri  warp  worktrees  zed  zed-corgi-experiment</div>
+<div style="height: 20px; display: flex; align-items: center"><div style="flex: 1; height: 1px; background: #2a2431"></div></div>
+<div style="height: 20px; white-space: pre; overflow: hidden;">som2@som2omarchy <span style="color: #8fd6a2">~</span>&gt; cd ~/devcave</div>
+</div>
+</div>
+
+</body>
+</html>
