@@ -35,6 +35,7 @@ const pagepkg = @import("page.zig");
 const style = @import("style.zig");
 const PageList = @import("PageList.zig");
 const Screen = @import("Screen.zig");
+const blockpkg = @import("block.zig");
 const ScreenSet = @import("ScreenSet.zig");
 const Page = pagepkg.Page;
 const Cell = pagepkg.Cell;
@@ -248,6 +249,9 @@ pub const Dirty = packed struct {
     /// glyphs can affect already-visible PUA cells, so this requires a full
     /// render-state rebuild.
     glyph_glossary: bool = false,
+
+    /// Set when the block mode changes. Every displayed row may move.
+    block_mode: bool = false,
 };
 
 /// Scrolling region is the area of the screen designated where scrolling
@@ -2941,16 +2945,7 @@ pub const SemanticPrompt = enum {
 pub fn cursorIsAtPrompt(self: *Terminal) bool {
     // If we're on the secondary screen, we're never at a prompt.
     if (self.screens.active_key == .alternate) return false;
-
-    // If our page row is a prompt then we're always at a prompt
-    const cursor: *const Screen.Cursor = &self.screens.active.cursor;
-    if (cursor.page_row.semantic_prompt != .none) return true;
-
-    // Otherwise, determine our cursor state
-    return switch (cursor.semantic_content) {
-        .input, .prompt => true,
-        .output => false,
-    };
+    return self.screens.active.cursorIsAtPrompt();
 }
 
 /// Horizontal tab moves the cursor to the next tabstop, clearing
@@ -3477,10 +3472,11 @@ pub fn scrollUp(self: *Terminal, count: usize) !void {
 
 /// Options for scrolling the viewport of the terminal grid.
 pub const ScrollViewport = union(Tag) {
-    /// Scroll to the top of the scrollback
+    /// Scroll to the top edge of the display: the oldest history in the
+    /// classic view, or the current block in block mode.
     top,
 
-    /// Scroll to the bottom, i.e. the top of the active area
+    /// Scroll to the bottom edge of the display.
     bottom,
 
     /// Scroll by some delta amount, up is negative.
@@ -3518,11 +3514,41 @@ pub const ScrollViewport = union(Tag) {
     pub const cval = c_union.cval;
 };
 
+/// Turn block mode on or off for the primary screen: whether it is shown
+/// grouped into blocks with the current prompt at the top. This never
+/// changes the terminal's contents. The view returns to following the
+/// current prompt. See `block.zig`.
+pub fn setBlockMode(self: *Terminal, on: bool) Allocator.Error!void {
+    const primary = self.screens.get(.primary).?;
+    if (primary.block.enabled == on) return;
+    try primary.block.setEnabled(&primary.pages, on);
+    primary.pages.scroll(.{ .active = {} });
+    self.flags.dirty.block_mode = true;
+}
+
+/// Follow the live terminal, independent of which edge the view puts it at.
+pub fn scrollToActive(self: *Terminal) void {
+    self.screens.active.scroll(.active);
+}
+
+/// A page scroll, for `scrollPage`: `fraction` of a page (negative is up),
+/// where a page without block mode is `rows`, the window's height.
+pub const ScrollPage = struct { fraction: f32, rows: usize };
+
+/// Scroll by a fraction of a page, as the page scroll bindings do. In block
+/// mode a page is the content rows of the scrolling part of the window (see
+/// `block.pageScrollRows`), sized here from the layout the scroll applies
+/// to, so a page skips no rows and repeats none.
+pub fn scrollPage(self: *Terminal, page: ScrollPage) void {
+    const rows: f32 = @floatFromInt(blockpkg.pageScrollRows(self.screens.active, page.fraction > 0) orelse page.rows);
+    self.scrollViewport(.{ .delta = @intFromFloat(@trunc(page.fraction * rows)) });
+}
+
 /// Scroll the viewport of the terminal grid.
 pub fn scrollViewport(self: *Terminal, behavior: ScrollViewport) void {
-    self.screens.active.scroll(switch (behavior) {
-        .top => .{ .top = {} },
-        .bottom => .{ .active = {} },
+    const screen = self.screens.active;
+    screen.scroll(switch (behavior) {
+        .top, .bottom => if ((behavior == .top) != screen.blockLayoutActive()) .top else .active,
         .delta => |delta| .{ .delta_row = delta },
         .row => |row| .{ .row = row },
         .delta_prompt => |delta| .{ .delta_prompt = delta },
@@ -3586,10 +3612,18 @@ pub fn compress(
     self: *Terminal,
     mode: CompressionMode,
 ) CompressionResult {
-    const pages = &self.screens.get(.primary).?.pages;
+    const primary = self.screens.get(.primary).?;
+    const pages = &primary.pages;
+
+    // Block mode can show pages outside the viewport. Keep them resident,
+    // or every frame would restore them. See block.zig. Without the memory
+    // to list them, nothing is compressed this time.
+    var keep: std.ArrayList(*PageList.List.Node) = .empty;
+    defer keep.deinit(primary.alloc);
+    blockpkg.framePages(primary, primary.alloc, &keep) catch return .complete;
     const result = switch (mode) {
-        .incremental => pages.compress(.incremental),
-        .full => pages.compress(.full),
+        .incremental => pages.compressKeeping(.incremental, keep.items),
+        .full => pages.compressKeeping(.full, keep.items),
     };
 
     return switch (result) {

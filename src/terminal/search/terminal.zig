@@ -5,6 +5,7 @@ const point = @import("../point.zig");
 const FlattenedHighlight = @import("../highlight.zig").Flattened;
 const ScreenSet = @import("../ScreenSet.zig");
 const Terminal = @import("../Terminal.zig");
+const block = @import("../block.zig");
 
 const ScreenSearch = @import("screen.zig").ScreenSearch;
 const ViewportSearch = @import("viewport.zig").ViewportSearch;
@@ -334,7 +335,7 @@ pub const TerminalSearch = struct {
         }
 
         // Check our viewport for changes.
-        if (self.viewport.update(&t.screens.active.pages)) |updated| {
+        if (self.viewport.updateScreen(t.screens.active)) |updated| {
             if (updated) self.stale_viewport_matches = true;
         } else |err| switch (err) {
             error.OutOfMemory => log.warn(
@@ -442,6 +443,12 @@ pub const TerminalSearch = struct {
         // Grab the current screen and see if this match is visible within
         // the viewport already. If it is, we do nothing.
         const screen = t.screens.get(self.active_key) orelse return true;
+
+        // In block mode the layout knows what is on screen.
+        if (screen.blockLayoutActive()) {
+            block.scrollIntoView(screen, flattened.startPin());
+            return true;
+        }
 
         // Grab the viewport. Viewports and selections are usually small
         // so this check isn't very expensive, despite appearing O(N^2),

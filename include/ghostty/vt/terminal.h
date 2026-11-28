@@ -97,10 +97,12 @@ typedef enum GHOSTTY_ENUM_TYPED {
  * @ingroup terminal
  */
 typedef enum GHOSTTY_ENUM_TYPED {
-  /** Scroll to the top of the scrollback. */
+  /** Scroll to the top of the scrollback. In block mode, the top of the
+   *  window as shown: the current prompt (following), row 0. */
   GHOSTTY_TERMINAL_SCROLL_VIEWPORT_TOP = 0,
 
-  /** Scroll to the bottom (active area). */
+  /** Scroll to the bottom (active area). In block mode, the bottom of the
+   *  window as shown: the oldest history. */
   GHOSTTY_TERMINAL_SCROLL_VIEWPORT_BOTTOM = 1,
 
   /** Scroll by a delta amount (up is negative). */
@@ -490,8 +492,8 @@ typedef struct {
 
   /**
    * Bytes of physical memory used by the primary screen's pages. A
-   * compressed page counts only its compressed size. Use this figure for
-   * memory budgets.
+   * compressed page counts its compressed data, retained prompt metadata,
+   * and any unused tail of its page allocation. Use this for memory budgets.
    */
   uint64_t primary_resident_bytes;
 

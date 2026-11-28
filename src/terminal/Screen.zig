@@ -5,6 +5,7 @@ const build_options = @import("terminal_options");
 const Allocator = std.mem.Allocator;
 const assert = @import("../quirks.zig").inlineAssert;
 const ansi = @import("ansi.zig");
+const blockpkg = @import("block.zig");
 const charsets = @import("charsets.zig");
 const fastmem = @import("../fastmem.zig");
 const kitty = @import("kitty.zig");
@@ -82,6 +83,10 @@ else
 
 /// Semantic prompt (OSC133) state.
 semantic_prompt: SemanticPrompt = .disabled,
+
+/// Block mode state: how this screen is presented and scrolled when block
+/// mode is on. Only the primary screen ever turns it on. See `block.zig`.
+block: blockpkg.View = .{},
 
 /// Dirty flags for the renderer.
 dirty: Dirty = .{},
@@ -441,6 +446,7 @@ pub fn memoryUsage(self: *const Screen) MemoryUsage {
 pub fn reset(self: *Screen) void {
     // Reset our pages
     self.pages.reset();
+    self.block.reset();
 
     // The above reset preserves tracked pins so we can still use
     // our cursor pin, which should be at the top-left already. The
@@ -1699,6 +1705,9 @@ pub inline fn scroll(self: *Screen, behavior: Scroll) void {
         self.kitty_images.markDirty();
     }
 
+    // In block mode the block view owns scrolling. See block.zig.
+    if (blockpkg.active(self)) return blockpkg.scroll(self, behavior);
+
     switch (behavior) {
         .active => self.pages.scroll(.{ .active = {} }),
         .top => self.pages.scroll(.{ .top = {} }),
@@ -1707,6 +1716,105 @@ pub inline fn scroll(self: *Screen, behavior: Scroll) void {
         .delta_row => |v| self.pages.scroll(.{ .delta_row = v }),
         .delta_prompt => |v| self.pages.scroll(.{ .delta_prompt = v }),
     }
+}
+
+/// True if the cursor is at a prompt rather than in a command's output.
+pub fn cursorIsAtPrompt(self: *const Screen) bool {
+    // If our page row is a prompt then we're always at a prompt
+    if (self.cursor.page_row.semantic_prompt != .none) return true;
+
+    // Otherwise, determine our cursor state
+    return switch (self.cursor.semantic_content) {
+        .input, .prompt => true,
+        .output => false,
+    };
+}
+
+/// True if block mode is on for this screen (see `block.modeOn`): what it
+/// guarantees about blocks holds, whether or not the layout is shown.
+pub fn blockModeOn(self: *const Screen) bool {
+    return blockpkg.modeOn(self);
+}
+
+/// True if this screen is shown with the block mode layout right now (see
+/// `block.zig`). Viewport coordinates then don't map directly to the page
+/// list, so use `pinAtViewport` and `viewportPoint`.
+pub fn blockLayoutActive(self: *const Screen) bool {
+    return blockpkg.active(self);
+}
+
+/// The pin shown at a viewport coordinate. With block mode this follows
+/// the block layout, so it is null for rules and empty rows. Prefer this
+/// over `pages.pin(.{ .viewport = ... })` for anything the user points at.
+pub fn pinAtViewport(self: *Screen, pt: point.Coordinate) ?Pin {
+    if (blockpkg.active(self)) {
+        if (pt.x >= self.pages.cols) return null;
+        var p = blockpkg.pinAt(self, pt.y) orelse return null;
+        p.x = pt.x;
+        return p;
+    }
+    return self.pages.pin(.{ .viewport = pt });
+}
+
+/// Like `pinAtViewport`, but a rule or empty row resolves to the nearest
+/// content row on the side of `toward` (a drag's press), so dragging a
+/// selection across a rule keeps extending it. See `block.nearest`, also
+/// for `rectangle`.
+pub fn pinAtViewportNearest(
+    self: *Screen,
+    pt: point.Coordinate,
+    toward: ?Pin,
+    rectangle: bool,
+) ?Pin {
+    if (blockpkg.active(self)) {
+        const n = blockpkg.nearest(self, pt, toward, rectangle) orelse return null;
+        return n.pin;
+    }
+    return self.pages.pin(.{ .viewport = pt });
+}
+
+/// True if cell `a` is shown before cell `b`: on an earlier row, or before
+/// it on the same row. With block mode the rows are in the block layout's
+/// order, newer blocks first (see `block.displayBefore`); otherwise this is
+/// printed order (`Pin.before`). For gestures that go where the user sees.
+pub fn displayBefore(self: *Screen, a: Pin, b: Pin) bool {
+    if (blockpkg.active(self)) return blockpkg.displayBefore(self, a, b);
+    return a.before(b);
+}
+
+/// The pin at point `pt`, like `PageList.pin`, except that a viewport
+/// point is where the window shows it (see `pinAtViewport`).
+pub fn pinAtPoint(self: *Screen, pt: point.Point) ?Pin {
+    return switch (pt) {
+        .viewport => |c| self.pinAtViewport(c),
+        else => self.pages.pin(pt),
+    };
+}
+
+/// The point of pin `p` in space `tag`, like `PageList.pointFromPin`,
+/// except that a viewport point is where the window shows it (see
+/// `viewportPoint`).
+pub fn pointFromPin(self: *Screen, tag: point.Tag, p: Pin) ?point.Point {
+    if (tag != .viewport) return self.pages.pointFromPin(tag, p);
+    return .{ .viewport = self.viewportPoint(p) orelse return null };
+}
+
+/// The viewport coordinate where a pin is shown, or null if it isn't
+/// shown. With block mode this follows the block layout.
+pub fn viewportPoint(self: *Screen, p: Pin) ?point.Coordinate {
+    if (blockpkg.active(self)) {
+        const y = blockpkg.displayY(self, p) orelse return null;
+        return .{ .x = p.x, .y = @intCast(y) };
+    }
+    const pt = self.pages.pointFromPin(.viewport, p) orelse return null;
+    return pt.coord();
+}
+
+/// The scrollbar state for what is on screen. With block mode this
+/// describes the block view (see `block.scrollbar`).
+pub fn scrollbar(self: *Screen) PageList.Scrollbar {
+    if (blockpkg.active(self)) return blockpkg.scrollbar(self);
+    return self.pages.scrollbar();
 }
 
 /// Clear the screen by scrolling its contents up into the scrollback,
@@ -1776,8 +1884,10 @@ pub inline fn scrollClear(self: *Screen) !void {
     }
 }
 
-/// Returns true if the viewport is scrolled to the bottom of the screen.
-pub inline fn viewportIsBottom(self: Screen) bool {
+/// True when the viewport follows the live terminal. In block mode that
+/// position is at the top of the display.
+pub inline fn viewportIsFollowing(self: *Screen) bool {
+    if (blockpkg.active(self)) return blockpkg.isFollowing(self);
     return self.pages.viewport == .active;
 }
 
@@ -1798,6 +1908,7 @@ pub inline fn eraseHistory(
     }
 
     self.pages.eraseHistory(bl);
+    self.block.reset();
     self.cursorReload();
 
     // Erasing rows shifts the placements below them, so placements may
@@ -2195,6 +2306,8 @@ pub inline fn resize(
 
     // Perform the resize operation.
     try tw.check(.pages);
+    self.block.beginResize();
+    defer self.block.endResize();
     try self.pages.resize(.{
         .rows = opts.rows,
         .cols = opts.cols,
@@ -2225,7 +2338,10 @@ pub inline fn resize(
     // If we have no scrollback and we shrunk our rows, we must explicitly
     // erase our history. This is because PageList always keeps at least
     // a page size of history.
-    if (self.no_scrollback) self.pages.eraseHistory(null);
+    if (self.no_scrollback) {
+        self.pages.eraseHistory(null);
+        self.block.reset();
+    }
 
     // If our cursor was updated, we do a full reload so all our cursor
     // state is correct.
@@ -2942,11 +3058,25 @@ pub fn cursorSetSemanticContent(self: *Screen, t: union(enum) {
         },
 
         .prompt => |kind| {
+            // A right prompt drawn while the shell is still in a prompt
+            // (its text or the input) is part of that prompt, on whichever
+            // row the shell moved to for it (newline, CUD, CUP): it starts
+            // no new prompt there. Elsewhere it starts one, as before. This
+            // holds without block mode too, so turning block mode on shows
+            // earlier prompts whole (no rule cuts them).
+            const in_prompt = switch (cursor.semantic_content) {
+                .prompt, .input => true,
+                .output => false,
+            };
             self.semantic_prompt.seen = true;
             cursor.semantic_content = .prompt;
             cursor.semantic_content_clear_eol = false;
             cursor.page_row.semantic_prompt = switch (kind) {
-                .initial, .right => .prompt,
+                .initial => .prompt,
+                .right => switch (cursor.page_row.semantic_prompt) {
+                    .prompt, .prompt_continuation => |v| v,
+                    .none => if (in_prompt) .prompt_continuation else .prompt,
+                },
                 .continuation, .secondary => .prompt_continuation,
             };
         },
@@ -2968,6 +3098,10 @@ pub fn select(self: *Screen, sel_: ?Selection) Allocator.Error!void {
         self.clearSelection();
         return;
     };
+
+    // A selection replaces a drag across blocks in block mode, also one
+    // still held (see block.dragHighlight).
+    _ = self.block.endDrag();
 
     // If this selection is untracked then we track it.
     const tracked_sel = if (sel.tracked()) sel else try sel.track(self);
@@ -2999,8 +3133,25 @@ pub fn select(self: *Screen, sel_: ?Selection) Allocator.Error!void {
     self.dirty.selection = true;
 }
 
+/// Apply a gesture's selection or its temporary cross-block highlight.
+pub fn selectDrag(self: *Screen, drag: blockpkg.Drag) Allocator.Error!void {
+    switch (drag) {
+        .selection => |sel| try self.select(sel),
+        .within => |held| {
+            try self.select(held);
+            self.block.holdSelection();
+        },
+        .across => |across| {
+            self.clearSelection();
+            self.block.holdDrag(across);
+        },
+    }
+}
+
 /// Same as select(null) but can't fail.
 pub fn clearSelection(self: *Screen) void {
+    // Also of a drag across blocks in block mode (see block.dragHighlight).
+    _ = self.block.endDrag();
     if (self.selection) |*sel| {
         sel.deinit(self);
         self.dirty.selection = true;
@@ -3097,8 +3248,6 @@ pub const SelectLine = struct {
 /// over whitespace but the line has non-whitespace characters elsewhere, the
 /// line will be selected.
 pub fn selectLine(self: *const Screen, opts: SelectLine) ?Selection {
-    _ = self;
-
     // Get the current point semantic prompt state since that determines
     // boundary conditions too. This makes it so that line selection can
     // only happen within the same prompt state. For example, if you triple
@@ -3137,7 +3286,7 @@ pub fn selectLine(self: *const Screen, opts: SelectLine) ?Selection {
         while (it.next()) |p| {
             const row = p.rowAndCell().row;
 
-            if (!row.wrap) {
+            if (!self.wrapJoins(p)) {
                 var copy = it_prev;
                 copy.x = 0;
                 break :start_pin copy;
@@ -3201,7 +3350,7 @@ pub fn selectLine(self: *const Screen, opts: SelectLine) ?Selection {
                 }
             }
 
-            if (!row.wrap) {
+            if (!self.wrapJoins(p)) {
                 var copy = p;
                 copy.x = p.node.cols() - 1;
                 break :end_pin copy;
@@ -3331,17 +3480,14 @@ pub fn selectWordBetween(
     end: Pin,
     boundary_codepoints: []const u21,
 ) ?Selection {
-    const dir: PageList.Direction = if (start.before(end)) .right_down else .left_up;
-    var it = start.cellIterator(dir, end);
+    const scan: blockpkg.WordScan = if (self.blockLayoutActive()) blockpkg.wordScan(self, start, end) else .{
+        .dir = if (start.before(end)) .right_down else .left_up,
+        .limit = end,
+    };
+    var it = start.cellIterator(scan.dir, scan.limit);
     while (it.next()) |pin| {
-        // Boundary conditions
-        switch (dir) {
-            .right_down => if (end.before(pin)) return null,
-            .left_up => if (pin.before(end)) return null,
-        }
-
-        // If we found a word, then return it
         if (self.selectWord(pin, boundary_codepoints)) |sel| return sel;
+        if (pin.eql(scan.limit)) break;
     }
 
     return null;
@@ -3361,8 +3507,6 @@ pub fn selectWord(
     pin: Pin,
     boundary_codepoints: []const u21,
 ) ?Selection {
-    _ = self;
-
     // If our cell is empty we can't select a word, because we can't select
     // areas where the screen is not yet written.
     const start_codepoint = selectWordCodepoint(pin) orelse return null;
@@ -3380,7 +3524,7 @@ pub fn selectWord(
         var prev = it.next().?; // Consume one, our start
         while (it.next()) |p| {
             // Only cross a row boundary if the previous row wraps.
-            if (prev.x == prev.node.cols() - 1 and !prev.rowAndCell().row.wrap) {
+            if (prev.x == prev.node.cols() - 1 and !self.wrapJoins(prev)) {
                 break :end prev;
             }
 
@@ -3406,11 +3550,9 @@ pub fn selectWord(
         var it = pin.cellIterator(.left_up, null);
         var prev = it.next().?; // Consume one, our start
         while (it.next()) |p| {
-            const rac = p.rowAndCell();
-
             // If we are going to the next row and it isn't wrapped, we
             // return the previous.
-            if (p.x == p.node.cols() - 1 and !rac.row.wrap) {
+            if (p.x == p.node.cols() - 1 and !self.wrapJoins(p)) {
                 break :start prev;
             }
 
@@ -3432,6 +3574,16 @@ pub fn selectWord(
     };
 
     return .init(start, end, false);
+}
+
+/// True if row `p` continues on the row below it as one line: it soft
+/// wraps, unless block mode shows the row below apart from it, as the
+/// first row of a new block (a prompt row).
+pub fn wrapJoins(self: *const Screen, p: Pin) bool {
+    if (!p.rowAndCell().row.wrap) return false;
+    if (!self.blockLayoutActive()) return true;
+    const below = p.down(1) orelse return true;
+    return below.rowAndCell().row.semantic_prompt != .prompt;
 }
 
 /// Return the codepoint for word selection, following wide-character spacers.

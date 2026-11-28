@@ -2362,6 +2362,45 @@ pub const Row = packed struct(u64) {
 
     _padding: u22 = 0,
 
+    pub const prompt_group = 8;
+
+    /// One bit per prompt row, with the first row in the low bit.
+    pub inline fn promptBits(rows: *const [prompt_group]Row) u8 {
+        const Bits = @typeInfo(Row).@"struct".backing_integer.?;
+        const Vec = @Vector(prompt_group, Bits);
+        const shift = @bitOffsetOf(Row, "semantic_prompt");
+        const Tag = @typeInfo(SemanticPrompt).@"enum".tag_type;
+        const mask: Bits = @as(Bits, std.math.maxInt(Tag)) << shift;
+        const prompt: Bits = @as(Bits, @backingInt(SemanticPrompt.prompt)) << shift;
+        const v: Vec = @bitCast(rows.*);
+        const found: @Vector(prompt_group, bool) = (v & @as(Vec, @splat(mask))) == @as(Vec, @splat(prompt));
+        return @bitCast(found);
+    }
+
+    pub fn firstPrompt(rows: []const Row) ?usize {
+        var i: usize = 0;
+        while (rows.len - i >= prompt_group) : (i += prompt_group) {
+            const found = promptBits(rows[i..][0..prompt_group]);
+            if (found != 0) return i + @ctz(found);
+        }
+        for (rows[i..], i..) |row, y| if (row.semantic_prompt == .prompt) return y;
+        return null;
+    }
+
+    pub fn lastPrompt(rows: []const Row) ?usize {
+        var hi = rows.len;
+        while (hi >= prompt_group) {
+            hi -= prompt_group;
+            const found = promptBits(rows[hi..][0..prompt_group]);
+            if (found != 0) return hi + prompt_group - 1 - @clz(found);
+        }
+        while (hi > 0) {
+            hi -= 1;
+            if (rows[hi].semantic_prompt == .prompt) return hi;
+        }
+        return null;
+    }
+
     /// The semantic prompt state of the row. See `semantic_prompt`.
     pub const SemanticPrompt = enum(u2) {
         /// No prompt cells in this row.

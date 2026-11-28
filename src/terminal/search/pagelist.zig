@@ -41,7 +41,7 @@ pub const PageListSearch = struct {
     pin: *Pin,
 
     /// Initialize the page list search. The needle is copied so it can
-    /// be freed immediately.
+    /// be freed immediately. See `SlidingWindow.split_at_prompts`.
     ///
     /// Accesses the PageList/Node so the caller must ensure it is safe
     /// to do so if there is any concurrent access.
@@ -50,6 +50,7 @@ pub const PageListSearch = struct {
         needle: []const u8,
         list: *PageList,
         start: *PageList.List.Node,
+        split_at_prompts: bool,
     ) Allocator.Error!PageListSearch {
         // We put a tracked pin into the node that we're starting from.
         // By using a tracked pin, we can keep our pagelist references safe
@@ -65,6 +66,7 @@ pub const PageListSearch = struct {
         // Create our sliding window we'll use for searching.
         var window: SlidingWindow = try .init(alloc, .reverse, needle);
         errdefer window.deinit();
+        window.split_at_prompts = split_at_prompts;
 
         // We always feed our initial page data into the window, because
         // we have the lock anyways and this lets our `pin` point to our
@@ -160,6 +162,7 @@ test "simple search" {
         "Fizz",
         &t.screens.active.pages,
         t.screens.active.pages.pages.last.?,
+        false,
     );
     defer search.deinit();
 
@@ -218,6 +221,7 @@ test "feed multiple pages with matches" {
         "Fizz",
         &t.screens.active.pages,
         t.screens.active.pages.pages.last.?,
+        false,
     );
     defer search.deinit();
 
@@ -262,6 +266,7 @@ test "feed multiple pages no matches" {
         "Nope",
         &t.screens.active.pages,
         t.screens.active.pages.pages.last.?,
+        false,
     );
     defer search.deinit();
 
@@ -304,6 +309,7 @@ test "feed iteratively through multiple matches" {
         "Test",
         &t.screens.active.pages,
         t.screens.active.pages.pages.last.?,
+        false,
     );
     defer search.deinit();
 
@@ -346,6 +352,7 @@ test "feed with match spanning page boundary" {
         "Test",
         &t.screens.active.pages,
         t.screens.active.pages.pages.last.?,
+        false,
     );
     defer search.deinit();
 
@@ -416,6 +423,7 @@ test "compressed history match spanning page boundary remains compressed" {
         "Test",
         pages,
         pages.pages.last.?,
+        false,
     );
     defer search.deinit();
 
@@ -473,6 +481,7 @@ test "feed with match spanning page boundary with newline" {
         "Test",
         &t.screens.active.pages,
         t.screens.active.pages.pages.last.?,
+        false,
     );
     defer search.deinit();
 
@@ -514,6 +523,7 @@ test "feed with pruned page" {
         "Test",
         &p,
         p.pages.last.?,
+        false,
     );
     defer search.deinit();
     try testing.expect(try search.feed());
@@ -555,6 +565,7 @@ test "feed keeps its tracked pin within a shorter page" {
         "x",
         &pages,
         second,
+        false,
     );
     defer search.deinit();
 
@@ -584,6 +595,7 @@ test "feed discovers pages prepended after exhaustion" {
         "Fizz",
         pages,
         pages.pages.last.?,
+        false,
     );
     defer search.deinit();
     try testing.expect(search.next() != null);

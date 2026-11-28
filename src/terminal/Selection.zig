@@ -150,7 +150,12 @@ pub fn track(self: *const Selection, s: *Screen) Allocator.Error!Selection {
 
 /// Returns the top left point of the selection.
 pub fn topLeft(self: Selection, s: *const Screen) Pin {
-    return switch (self.order(s)) {
+    return self.topLeftIn(self.order(s));
+}
+
+/// The top left point of the selection, given its order (see `order`).
+pub fn topLeftIn(self: Selection, ord: Order) Pin {
+    return switch (ord) {
         .forward => self.start(),
         .reverse => self.end(),
         .mirrored_forward => pin: {
@@ -168,7 +173,12 @@ pub fn topLeft(self: Selection, s: *const Screen) Pin {
 
 /// Returns the bottom right point of the selection.
 pub fn bottomRight(self: Selection, s: *const Screen) Pin {
-    return switch (self.order(s)) {
+    return self.bottomRightIn(self.order(s));
+}
+
+/// The bottom right point of the selection, given its order (see `order`).
+pub fn bottomRightIn(self: Selection, ord: Order) Pin {
+    return switch (ord) {
         .forward => self.end(),
         .reverse => self.start(),
         .mirrored_forward => pin: {
@@ -204,10 +214,17 @@ pub const Order = lib.Enum(lib.target, &.{
 });
 
 pub fn order(self: Selection, s: *const Screen) Order {
-    const start_pt = s.pages.pointFromPin(.screen, self.start()).?.screen;
-    const end_pt = s.pages.pointFromPin(.screen, self.end()).?.screen;
+    return orderOf(
+        self.rectangle,
+        s.pages.pointFromPin(.screen, self.start()).?.screen,
+        s.pages.pointFromPin(.screen, self.end()).?.screen,
+    );
+}
 
-    if (self.rectangle) {
+/// The order of a selection from screen points `start_pt` to `end_pt`
+/// (see `order`).
+pub fn orderOf(rectangle: bool, start_pt: point.Coordinate, end_pt: point.Coordinate) Order {
+    if (rectangle) {
         // Reverse (also handles single-column)
         if (start_pt.y > end_pt.y and start_pt.x >= end_pt.x) return .reverse;
         if (start_pt.y >= end_pt.y and start_pt.x > end_pt.x) return .reverse;

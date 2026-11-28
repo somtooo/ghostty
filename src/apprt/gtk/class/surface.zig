@@ -658,6 +658,11 @@ pub const Surface = extern struct {
         /// The search overlay
         search_overlay: *SearchOverlay,
 
+        /// Whether block mode was on when the search box position was last
+        /// set, so a config change that keeps it keeps where the user
+        /// dragged the box.
+        search_block_mode: ?bool = null,
+
         /// The key state overlay
         key_state_overlay: *KeyStateOverlay,
 
@@ -2481,6 +2486,23 @@ pub const Surface = extern struct {
                 priv.resize_overlay.as(gobject.Object),
                 "overlay-valign",
                 &valign,
+            );
+        }
+
+        // block-mode shows the current block at the top of the window, so
+        // the search box starts at the bottom, where it doesn't cover the
+        // prompt. Dragging it still moves it.
+        block: {
+            const on = config.@"block-mode";
+            if (priv.search_block_mode == on) break :block;
+            priv.search_block_mode = on;
+            const valign: gtk.Align = if (on) .end else .start;
+            var value = gobject.ext.Value.newFrom(valign);
+            defer value.unset();
+            gobject.Object.setProperty(
+                priv.search_overlay.as(gobject.Object),
+                "valign-target",
+                &value,
             );
         }
     }

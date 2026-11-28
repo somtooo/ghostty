@@ -51,6 +51,7 @@ pub const Pin = PageList.Pin;
 pub const Point = point.Point;
 pub const RenderState = render.RenderState;
 pub const Screen = @import("Screen.zig");
+pub const block = @import("block.zig");
 pub const ScreenSet = @import("ScreenSet.zig");
 pub const Scrollbar = PageList.Scrollbar;
 pub const Selection = @import("Selection.zig");
@@ -103,6 +104,7 @@ test {
     _ = @import("fraction.zig");
     _ = @import("hash_map.zig");
     _ = @import("mem.zig");
+    _ = @import("render_block.zig");
     _ = @import("ref_counted_set.zig");
     _ = @import("size.zig");
 }

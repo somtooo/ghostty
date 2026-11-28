@@ -17,6 +17,8 @@ const Screen = @import("Screen.zig");
 const ScreenSet = @import("ScreenSet.zig");
 const Style = @import("style.zig").Style;
 const Terminal = @import("Terminal.zig");
+const blockpkg = @import("block.zig");
+const render_block = @import("render_block.zig");
 const kitty_gfx = @import("kitty.zig").graphics;
 
 const log = std.log.scoped(.render_state);
@@ -373,6 +375,9 @@ pub const RenderState = struct {
     /// with `imagePlacementIterator` instead.
     kitty: Kitty.Data = .{},
 
+    /// Block mode state between updates. See `render_block.zig`.
+    block: render_block.State = .{},
+
     /// Initial state.
     pub const empty: RenderState = .{
         .rows = 0,
@@ -478,6 +483,12 @@ pub const RenderState = struct {
         /// not be dereferenced unless the terminal state is protected from
         /// changes since the last `update` call.
         pin: PageList.Pin,
+
+        /// What the row shows. Anything other than `content` is a row
+        /// added by block mode (see `block.zig`) that is not on the
+        /// screen: its pin is meaningless and must be skipped when mapping
+        /// rows back to the screen.
+        kind: render_block.RowKind,
 
         /// The page node generation captured alongside `pin`. This lets
         /// consumers validate the pin without dereferencing its node after
@@ -882,6 +893,13 @@ pub const RenderState = struct {
         style: Style,
     };
 
+    /// The scrollbar of screen `s`, `s.scrollbar()`. Call it with the
+    /// terminal locked. In block mode it is the last update's while the
+    /// layout is unchanged (see `render_block.scrollbar`).
+    pub fn scrollbar(self: *RenderState, s: *Screen) PageList.Scrollbar {
+        return render_block.scrollbar(self, s) orelse s.scrollbar();
+    }
+
     pub fn deinit(self: *RenderState, alloc: Allocator) void {
         for (
             self.row_data.items(.arena),
@@ -896,6 +914,7 @@ pub const RenderState = struct {
         self.row_data.deinit(alloc);
         self.pending_styles.deinit(alloc);
         self.kitty.deinit(alloc);
+        self.block.deinit(alloc);
     }
 
     /// Update the render state to the latest terminal state.
@@ -946,6 +965,16 @@ pub const RenderState = struct {
         const s: *Screen = t.screens.active;
         const viewport_pin = s.pages.getTopLeft(.viewport);
 
+        // In block mode the rows come from a layout. It never captures
+        // overscan rows, and is skipped when nothing it depends on changed.
+        // See render_block.zig.
+        const block_on = blockpkg.active(s);
+        var block: render_block.Update = undefined;
+        if (block_on) {
+            @branchHint(.unlikely);
+            block.begin(self, s);
+        }
+
         // The overscan rows to capture beyond the viewport. The request
         // decides the layout of row_data, and the actual counts are
         // limited to the rows that exist. With no request, everything
@@ -956,7 +985,8 @@ pub const RenderState = struct {
 
         // The first captured row and how many rows above the viewport
         // we actually got.
-        const top: struct { pin: PageList.Pin, above: usize } = if (above_req == 0)
+        const top: struct { pin: PageList.Pin, above: usize } = if (above_req == 0 or
+            block_on)
             .{ .pin = viewport_pin, .above = 0 }
         else switch (viewport_pin.upOverflow(above_req)) {
             .offset => |p| .{ .pin = p, .above = above_req },
@@ -969,7 +999,7 @@ pub const RenderState = struct {
         // loop below so that a change can force a redraw. When new output
         // appears below a scrolled viewport, it can land in an entry that
         // was never built or that held a different row.
-        const below: usize = if (below_req == 0) 0 else below: {
+        const below: usize = if (below_req == 0 or block_on) 0 else below: {
             const bottom = viewport_pin.down(s.pages.rows - 1).?;
             break :below switch (bottom.downOverflow(below_req)) {
                 .offset => below_req,
@@ -1022,6 +1052,13 @@ pub const RenderState = struct {
             if (self.viewport_pin) |old| {
                 if (!old.eql(viewport_pin)) break :redraw true;
             }
+
+            // In block mode, if the layout shows different rows. This
+            // stages the rows for the capture below.
+            if (block_on) {
+                @branchHint(.unlikely);
+                if (try block.stage(self, alloc, s, first)) break :redraw true;
+            } else if (self.block.captured) break :redraw true;
 
             break :redraw false;
         };
@@ -1088,6 +1125,7 @@ pub const RenderState = struct {
                     row_data.set(y, .{
                         .arena = .{},
                         .pin = undefined,
+                        .kind = .content,
                         .serial = undefined,
                         .raw = undefined,
                         .cells = .empty,
@@ -1118,6 +1156,7 @@ pub const RenderState = struct {
         const row_data = self.row_data.slice();
         const row_arenas = row_data.items(.arena);
         const row_pins = row_data.items(.pin);
+        const row_kinds = row_data.items(.kind);
         const row_serials = row_data.items(.serial);
         const row_rows = row_data.items(.raw);
         const row_cells = row_data.items(.cells);
@@ -1155,6 +1194,20 @@ pub const RenderState = struct {
         const row_data_end: usize = first + top.above + self.rows + below;
         var y: usize = first;
         var any_dirty: bool = false;
+
+        // Block mode captures its own rows, which skips the loop below.
+        if (block_on) {
+            @branchHint(.unlikely);
+            any_dirty = try block.capture(self, s, &builder, first, redraw);
+            y = row_data_end;
+        } else if (self.block.captured) {
+            // Leaving block mode always redraws (see above).
+            @branchHint(.unlikely);
+            @memset(row_kinds, .content);
+            self.block.captured = false;
+            self.block.key = null;
+        }
+
         var page_it = top.pin.pageIterator(.right_down, null);
         while (y < row_data_end) {
             const chunk = page_it.next() orelse break;
@@ -1330,9 +1383,9 @@ pub const RenderState = struct {
                     break :cache c;
                 }
 
-                // Create a new cache
-                const tl_pin = sel.topLeft(s);
-                const br_pin = sel.bottomRight(s);
+                const ord = sel.order(s);
+                const tl_pin = sel.topLeftIn(ord);
+                const br_pin = sel.bottomRightIn(ord);
                 self.selection_cache = .{
                     .selection = .init(tl_pin, br_pin, sel.rectangle),
                     .tl_pin = tl_pin,
@@ -1341,8 +1394,6 @@ pub const RenderState = struct {
                 break :cache &self.selection_cache.?;
             };
 
-            // Grab the inefficient data we need from the selection. At
-            // least we can cache it.
             const tl = s.pages.pointFromPin(.screen, cache.tl_pin).?.screen;
 
             // Not cached since the cell contents may change.
@@ -1360,9 +1411,21 @@ pub const RenderState = struct {
             const range = self.rowDataRange();
             for (
                 row_pins[range.start..range.end],
+                row_kinds[range.start..range.end],
                 row_sels[range.start..range.end],
                 row_dirties[range.start..range.end],
-            ) |pin, *sel_bounds, *dirty| {
+            ) |pin, kind, *sel_bounds, *dirty| {
+                // Block mode rules and empty rows are never selected. Only
+                // the highlight of a drag across blocks covers them, and
+                // that is no selection (see render_block.zig).
+                if (kind != .content) {
+                    if (sel_bounds.* != null) {
+                        sel_bounds.* = null;
+                        dirty.* = true;
+                        any_dirty = true;
+                    }
+                    continue;
+                }
                 const p = s.pages.pointFromPin(.screen, pin).?.screen;
                 const row_sel = sel.containedRowCached(
                     s,
@@ -1596,16 +1659,19 @@ pub const RenderState = struct {
         const row_arenas = row_data.items(.arena);
         const row_dirties = row_data.items(.dirty);
         const row_pins = row_data.items(.pin);
+        const row_kinds = row_data.items(.kind);
         const row_serials = row_data.items(.serial);
         const row_highlights_slice = row_data.items(.highlights);
         const range = self.rowDataRange();
         for (
             row_arenas[range.start..range.end],
             row_pins[range.start..range.end],
+            row_kinds[range.start..range.end],
             row_serials[range.start..range.end],
             row_highlights_slice[range.start..range.end],
             row_dirties[range.start..range.end],
-        ) |*row_arena, row_pin, row_serial, *row_highlights, *dirty| {
+        ) |*row_arena, row_pin, row_kind, row_serial, *row_highlights, *dirty| {
+            if (row_kind != .content) continue;
             for (hls) |hl| {
                 const chunks_slice = hl.chunks.slice();
                 const nodes = chunks_slice.items(.node);
@@ -1683,13 +1749,25 @@ pub const RenderState = struct {
         const row_slice = self.row_data.slice();
         const vp_start = self.viewportStart();
         const row_rows = row_slice.items(.raw)[vp_start..][0..self.rows];
+        const row_kinds = row_slice.items(.kind)[vp_start..][0..self.rows];
         const row_cells = row_slice.items(.cells)[vp_start..][0..self.rows];
 
+        // Block mode rules and empty rows aren't text. A wrapped row
+        // continues onto the next row unless that is one of them: content
+        // rows next to each other are next to each other on the screen.
         for (
             0..,
             row_rows,
+            row_kinds,
             row_cells,
-        ) |y, row, cells| {
+        ) |y, row, kind, cells| {
+            if (kind != .content) {
+                try writer.writeAll("\n");
+                if (map) |m| try m.map.append(m.alloc, .{ .x = 0, .y = @intCast(y) });
+                continue;
+            }
+            const wrap = row.wrap and (y + 1 == self.rows or row_kinds[y + 1] == .content);
+
             const cells_slice = cells.slice();
             for (
                 0..,
@@ -1713,7 +1791,7 @@ pub const RenderState = struct {
                 }, len);
             }
 
-            if (!row.wrap) {
+            if (!wrap) {
                 try writer.writeAll("\n");
                 if (map) |m| try m.map.append(m.alloc, .{
                     .x = @intCast(cells_slice.len),
@@ -1750,6 +1828,7 @@ pub const RenderState = struct {
         const row_slice = self.row_data.slice();
         const vp_start = self.viewportStart();
         const row_pins = row_slice.items(.pin)[vp_start..][0..self.rows];
+        const row_kinds = row_slice.items(.kind)[vp_start..][0..self.rows];
         const row_cells = row_slice.items(.cells)[vp_start..][0..self.rows];
 
         // Our viewport point is sent in by the caller and can't be trusted.
@@ -1757,6 +1836,7 @@ pub const RenderState = struct {
         // we can't possibly have a link there.
         if (viewport_point.x >= self.cols or
             viewport_point.y >= self.rows) return result;
+        if (row_kinds[viewport_point.y] != .content) return result;
 
         // Grab our link ID
         const link_pin: PageList.Pin = row_pins[viewport_point.y];
@@ -1784,8 +1864,10 @@ pub const RenderState = struct {
         for (
             0..,
             row_pins,
+            row_kinds,
             row_cells,
-        ) |y, pin, cells| {
+        ) |y, pin, kind, cells| {
+            if (kind != .content) continue;
             for (0.., cells.items(.raw)) |x, cell| {
                 if (!cell.hyperlink) continue;
 
@@ -2202,7 +2284,7 @@ const Kitty = struct {
             }
         }
 
-        try placeRoots(state, alloc);
+        try placeRoots(state, alloc, t.screens.active);
         state.kitty.dirty = storage.dirty;
 
         // Tell consumers to read the iterator again if anything it
@@ -2233,6 +2315,7 @@ const Kitty = struct {
     fn placeRoots(
         state: *RenderState,
         alloc: Allocator,
+        screen: *Screen,
     ) Allocator.Error!void {
         std.mem.swap(
             std.ArrayList(RenderState.ImagePlacement),
@@ -2247,10 +2330,18 @@ const Kitty = struct {
         const captured_placeholders = state.row_data.items(.placeholders)[range.start..range.end];
         const viewport_y_base = state.viewportY(range.start);
 
+        // Block mode shows blocks newest first, with a rule between each:
+        // images are placed in the runs of rows between rules (see
+        // render_block.zig).
+        const block_runs: ?[]const render_block.ImageRun = if (state.block.captured)
+            try render_block.imageRuns(state, alloc, screen)
+        else
+            null;
+
         // Group the captured rows by page, for `rowIndexOfPin`. Only
         // `pin` anchors need this.
         state.kitty.chunks.clearRetainingCapacity();
-        if (state.kitty.virtual_anchors < state.kitty.roots.items.len) {
+        if (block_runs == null and state.kitty.virtual_anchors < state.kitty.roots.items.len) {
             const captured_pins = state.row_data.items(.pin)[range.start..range.end];
             try state.kitty.chunks.ensureTotalCapacity(alloc, captured_pins.len);
             for (captured_pins, 0..) |pin, i| {
@@ -2288,6 +2379,23 @@ const Kitty = struct {
                         }
                     }
                     const o = origin orelse continue;
+
+                    // Block mode: cut at the rows around it, like
+                    // images placed at a pin.
+                    if (block_runs) |runs| {
+                        try render_block.placeInRun(
+                            state,
+                            alloc,
+                            &state.kitty.placed,
+                            runs,
+                            p,
+                            o.x + root.horizontal_offset,
+                            o.y + root.vertical_offset,
+                            @intCast(o.y),
+                            viewport_y_base,
+                        );
+                        continue;
+                    }
                     break :origin .{ .x = o.x, .y = o.y };
                 },
 
@@ -2296,6 +2404,25 @@ const Kitty = struct {
                 // then, so the placement isn't drawn.
                 .pin => |pin| origin: {
                     if (pin.garbage) continue;
+
+                    // In block mode, place the image in each run of rows
+                    // between rules that shows some of it.
+                    if (block_runs) |runs| {
+                        try render_block.placeAtPin(
+                            state,
+                            alloc,
+                            &state.kitty.placed,
+                            runs,
+                            p,
+                            pin.*,
+                            screen.pages.rowNumber(pin.*),
+                            root.horizontal_offset,
+                            root.vertical_offset,
+                            viewport_y_base,
+                        );
+                        continue;
+                    }
+
                     const y = rowIndexOfPin(
                         state.kitty.chunks.items,
                         pin.*,
@@ -2649,7 +2776,7 @@ const CellStyleMask = page.Mask(page.Cell, &.{"style_id"}, scan_group_len);
 
 /// Internal helper for RenderState.update that rebuilds a single row of
 /// the render state from the current page contents.
-const RowBuilder = struct {
+pub const RowBuilder = struct {
     alloc: Allocator,
     cols: usize,
     arenas: []ArenaAllocator.State,
@@ -2663,7 +2790,7 @@ const RowBuilder = struct {
     pending_styles: *std.ArrayList(RenderState.StyleRun),
     applied_styles: []std.ArrayList(RenderState.StyleRun),
 
-    fn row(
+    pub fn row(
         b: *const RowBuilder,
         p: *page.Page,
         page_row: *const page.Row,
@@ -2674,24 +2801,7 @@ const RowBuilder = struct {
         var arena = b.arenas[vy].promote(b.alloc);
         defer b.arenas[vy] = arena.state;
 
-        // Reset our per-row state if we're rebuilding this row. A
-        // non-zero cell length means the row was populated by a prior
-        // update.
-        if (b.cells[vy].len > 0) {
-            _ = arena.reset(.retain_capacity);
-            b.sels[vy] = null;
-            b.highlights[vy] = .empty;
-            // Dropping this row's runs changes what the image placement
-            // iterator returns, so tell the Kitty update. Only a row
-            // that had placeholder cells can have runs. Checking that
-            // flag first means other rows never read their run list.
-            if (comptime build_options.kitty_graphics) {
-                if (b.raws[vy].kitty_virtual_placeholder and
-                    b.placeholders[vy].items.len > 0) b.kitty_stale.* = true;
-            }
-            b.placeholders[vy] = .empty;
-        }
-        b.dirties[vy] = true;
+        b.reset(&arena, vy);
 
         // Get all our cells in the page.
         const page_cells: []const page.Cell = page_row.cells.ptr(p.memory)[0..b.cols];
@@ -2701,22 +2811,7 @@ const RowBuilder = struct {
         b.raws[vy] = page_row.*;
         b.raws[vy].dirty = false;
 
-        // Note: our cells MultiArrayList uses our general allocator.
-        // We do this on purpose because as rows become dirty, we do
-        // not want to reallocate space for cells (which are large). This
-        // was a source of huge slowdown.
-        //
-        // Our per-row arena is only used for temporary allocations
-        // pertaining to cells directly (e.g. graphemes, hyperlinks).
-        const cells: *std.MultiArrayList(RenderState.Cell) = &b.cells[vy];
-        if (cells.len != b.cols) {
-            // The cell storage (including the per-cell style data) is
-            // being reallocated, so the applied style cache no longer
-            // describes it. Clear it before the resize so an error
-            // can't leave it stale.
-            b.applied_styles[vy].clearRetainingCapacity();
-            try cells.resize(b.alloc, b.cols);
-        }
+        const cells = try b.sizedCells(vy);
 
         // We always copy our raw cell data. In the case we have no
         // managed memory, we can skip setting any other fields.
@@ -2777,6 +2872,53 @@ const RowBuilder = struct {
                 .{ b, false, false, p, page_cells, cells_slice, arena_alloc, vy, {} },
             );
         }
+    }
+
+    /// Reset the per-row state of row `vy` before rebuilding it. `arena`
+    /// is the row's promoted arena.
+    pub inline fn reset(b: *const RowBuilder, arena: *ArenaAllocator, vy: usize) void {
+        // Reset our per-row state if we're rebuilding this row. A
+        // non-zero cell length means the row was populated by a prior
+        // update.
+        if (b.cells[vy].len > 0) {
+            _ = arena.reset(.retain_capacity);
+            b.sels[vy] = null;
+            b.highlights[vy] = .empty;
+            // Dropping this row's runs changes what the image placement
+            // iterator returns, so tell the Kitty update. Only a row
+            // that had placeholder cells can have runs. Checking that
+            // flag first means other rows never read their run list.
+            if (comptime build_options.kitty_graphics) {
+                if (b.raws[vy].kitty_virtual_placeholder and
+                    b.placeholders[vy].items.len > 0) b.kitty_stale.* = true;
+            }
+            b.placeholders[vy] = .empty;
+        }
+        b.dirties[vy] = true;
+    }
+
+    /// The cells of row `vy`, sized to the row width.
+    pub inline fn sizedCells(
+        b: *const RowBuilder,
+        vy: usize,
+    ) Allocator.Error!*std.MultiArrayList(RenderState.Cell) {
+        // Note: our cells MultiArrayList uses our general allocator.
+        // We do this on purpose because as rows become dirty, we do
+        // not want to reallocate space for cells (which are large). This
+        // was a source of huge slowdown.
+        //
+        // Our per-row arena is only used for temporary allocations
+        // pertaining to cells directly (e.g. graphemes, hyperlinks).
+        const cells: *std.MultiArrayList(RenderState.Cell) = &b.cells[vy];
+        if (cells.len != b.cols) {
+            // The cell storage (including the per-cell style data) is
+            // being reallocated, so the applied style cache no longer
+            // describes it. Clear it before the resize so an error
+            // can't leave it stale.
+            b.applied_styles[vy].clearRetainingCapacity();
+            try cells.resize(b.alloc, b.cols);
+        }
+        return cells;
     }
 
     /// The managed memory scan of `row`. When `placeholders` is true,

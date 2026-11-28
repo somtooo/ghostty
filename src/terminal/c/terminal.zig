@@ -2087,7 +2087,7 @@ fn getTyped(
         .active_screen => out.* = t.screens.active_key,
         .cursor_visible => out.* = t.modes.get(.cursor_visible),
         .kitty_keyboard_flags => out.* = @as(u8, t.screens.active.kitty_keyboard.current().int()),
-        .scrollbar => out.* = t.screens.active.pages.scrollbar().cval(),
+        .scrollbar => out.* = t.screens.active.scrollbar().cval(),
         .cursor_sgr_style => out.* = .fromStyle(t.screens.active.cursor.style),
         .mouse_tracking => out.* = t.modes.get(.mouse_event_x10) or
             t.modes.get(.mouse_event_normal) or
@@ -2141,7 +2141,7 @@ fn getTyped(
         .selection => out.* = selection_c.CSelection.fromZig(
             t.screens.active.selection orelse return .no_value,
         ),
-        .viewport_active => out.* = t.screens.active.pages.viewport == .active,
+        .viewport_active => out.* = t.screens.active.viewportIsFollowing(),
         .vt_processing_error => out.* = wrapper.stream.handler.semantic_failure,
         .vt_ground => out.* = wrapper.stream.ground(),
         .scrollback_max_bytes => {
@@ -2179,7 +2179,7 @@ pub fn grid_ref(
     if (comptime !(lib.feature(.grid_introspection) or lib.feature(.selection))) return .unsupported;
     const t: *ZigTerminal = (terminal_ orelse return .invalid_value).terminal;
     const zig_pt = point.Point.fromC(pt) orelse return .invalid_value;
-    const p = t.screens.active.pages.pin(zig_pt) orelse
+    const p = t.screens.active.pinAtPoint(zig_pt) orelse
         return .invalid_value;
     if (out_ref) |out| out.* = grid_ref_c.CGridRef.fromPin(p);
     return .success;
@@ -2200,7 +2200,7 @@ pub fn grid_ref_track(
 
     const t: *ZigTerminal = wrapper.terminal;
     const list = &t.screens.active.pages;
-    const p = list.pin(point.Point.fromC(pt) orelse return .invalid_value) orelse
+    const p = t.screens.active.pinAtPoint(point.Point.fromC(pt) orelse return .invalid_value) orelse
         return .invalid_value;
     const tracked_pin = list.trackPin(p) catch return .out_of_memory;
 
@@ -2244,7 +2244,7 @@ pub fn point_from_grid_ref(
     const ref = ref_ orelse return .invalid_value;
     const tag = lib.enumFromC(point.Tag, tag_) orelse return .invalid_value;
     const p = ref.toPin() orelse return .invalid_value;
-    const pt = t.screens.active.pages.pointFromPin(tag, p) orelse
+    const pt = t.screens.active.pointFromPin(tag, p) orelse
         return .no_value;
     if (out) |o| o.* = pt.coord();
     return .success;
@@ -4848,6 +4848,88 @@ test "selection_adjust mutates snapshot end" {
     try testing.expectEqual(Result.success, selection_c.adjust(t, &sel, .right));
     try testing.expectEqual(@as(u16, 1), sel.start.toPin().?.x);
     try testing.expectEqual(@as(u16, 1), sel.end.toPin().?.x);
+}
+
+test "selection_adjust in block mode stays in the block" {
+    var t: Terminal = null;
+    try testing.expectEqual(Result.success, new(&lib.alloc.test_allocator, &t, 10, 6));
+    defer free(t);
+    const text = "\x1b]133;A\x07$ a\r\n\x1b]133;C\x07a0\r\n\x1b]133;A\x07$ b";
+    vt_write(t, text.ptr, text.len);
+    try t.?.terminal.setBlockMode(true);
+
+    // From the end of block a's output, right finds no more text in the
+    // block: the end stays (without block mode it goes to the next prompt).
+    const s = t.?.terminal.screens.active;
+    const p = s.pages.pin(.{ .screen = .{ .x = 1, .y = 1 } }).?;
+    var sel: selection_c.CSelection = .{ .start = .fromPin(p), .end = .fromPin(p) };
+    try testing.expectEqual(Result.success, selection_c.adjust(t, &sel, .right));
+    try testing.expect(sel.end.toPin().?.eql(p));
+}
+
+test "scroll_viewport top and bottom are the edges of the window as shown" {
+    var t: Terminal = null;
+    try testing.expectEqual(Result.success, new(&lib.alloc.test_allocator, &t, 20, 6));
+    defer free(t);
+    for (0..10) |_| {
+        const x = "\x1b]133;A\x07$ hi\r\n\x1b]133;C\x07out\r\n";
+        vt_write(t, x.ptr, x.len);
+    }
+    const y = "\x1b]133;A\x07$ ";
+    vt_write(t, y.ptr, y.len);
+    const s = t.?.terminal.screens.active;
+
+    // Off and on: top is scrollbar row 0, bottom is the last row, the same
+    // as the app's scroll to top/bottom. In block mode row 0 is following
+    // (the current prompt at the top); without, the oldest history.
+    for ([_]bool{ false, true }) |on| {
+        try t.?.terminal.setBlockMode(on);
+        try testing.expectEqual(Result.success, scroll_viewport(t, .{ .tag = .bottom, .value = .{ .delta = 0 } }));
+        const sb = s.scrollbar();
+        try testing.expectEqual(sb.total - sb.len, sb.offset);
+        try testing.expect(sb.offset > 0);
+        try testing.expectEqual(!on, s.viewportIsFollowing());
+
+        try testing.expectEqual(Result.success, scroll_viewport(t, .{ .tag = .top, .value = .{ .delta = 0 } }));
+        try testing.expectEqual(@as(usize, 0), s.scrollbar().offset);
+        try testing.expectEqual(on, s.viewportIsFollowing());
+
+        // The app's bindings scroll with the same function.
+        t.?.terminal.scrollViewport(.bottom);
+        try testing.expectEqual(sb.offset, s.scrollbar().offset);
+        t.?.terminal.scrollViewport(.top);
+        try testing.expectEqual(@as(usize, 0), s.scrollbar().offset);
+    }
+}
+
+test "selection_contains in block mode: a rule or blank row in the window holds no selected cell" {
+    var t: Terminal = null;
+    try testing.expectEqual(Result.success, new(&lib.alloc.test_allocator, &t, 10, 6));
+    defer free(t);
+    const text = "\x1b]133;A\x07$ a\r\n\x1b]133;C\x07a0\r\n\x1b]133;A\x07$ b";
+    vt_write(t, text.ptr, text.len);
+    try t.?.terminal.setBlockMode(true);
+    const s = t.?.terminal.screens.active;
+
+    // Select everything shown; then every point of the window answers.
+    const first = s.pages.pin(.{ .screen = .{ .x = 0, .y = 0 } }).?;
+    const last = s.pages.pin(.{ .screen = .{ .x = 9, .y = 2 } }).?;
+    var sel: selection_c.CSelection = .{ .start = .fromPin(first), .end = .fromPin(last) };
+    var rules: usize = 0;
+    for (0..6) |vy| for (0..10) |vx| {
+        var in: bool = undefined;
+        const pt: point.Point.C = .{ .tag = .viewport, .value = .{ .viewport = .{ .x = @intCast(vx), .y = @intCast(vy) } } };
+        try testing.expectEqual(Result.success, selection_c.contains(t, &sel, pt, &in));
+        const shown = s.pinAtViewport(.{ .x = @intCast(vx), .y = @intCast(vy) });
+        if (shown == null) rules += 1;
+        try testing.expectEqual(shown != null, in);
+    };
+    try testing.expect(rules > 0);
+
+    // Outside the window is still invalid.
+    var in: bool = undefined;
+    const out: point.Point.C = .{ .tag = .viewport, .value = .{ .viewport = .{ .x = 0, .y = 6 } } };
+    try testing.expectEqual(Result.invalid_value, selection_c.contains(t, &sel, out, &in));
 }
 
 test "selection_order and selection_ordered" {
@@ -8177,4 +8259,48 @@ test "get mouse_shape" {
     vt_write(t, "\x07", 1);
     try testing.expectEqual(Result.success, get(t, .mouse_shape, @ptrCast(&shape)));
     try testing.expectEqual(mouse.Shape.wait, shape);
+}
+
+test "scrollbar in block mode is the block view's" {
+    var t: Terminal = null;
+    try testing.expectEqual(Result.success, new(&lib.alloc.test_allocator, &t, 10, 6));
+    defer free(t);
+    const zt = t.?.terminal;
+    for (0..4) |i| {
+        var buf: [64]u8 = undefined;
+        const s = try std.fmt.bufPrint(&buf, "\x1b]133;A\x07$ c{d}\r\n\x1b]133;C\x07out\r\n", .{i});
+        vt_write(t, s.ptr, s.len);
+    }
+    try zt.setBlockMode(true);
+
+    var scrollbar_data: TerminalScrollbar = undefined;
+    try testing.expectEqual(Result.success, get(t, .scrollbar, @ptrCast(&scrollbar_data)));
+    const want = zt.screens.active.scrollbar();
+    try testing.expectEqual(@as(u64, want.total), scrollbar_data.total);
+    try testing.expectEqual(@as(u64, want.offset), scrollbar_data.offset);
+    try testing.expect(want.total != zt.screens.active.pages.scrollbar().total);
+}
+
+test "grid_ref of a viewport point in block mode is the row shown there" {
+    var t: Terminal = null;
+    try testing.expectEqual(Result.success, new(&lib.alloc.test_allocator, &t, 10, 6));
+    defer free(t);
+    const zt = t.?.terminal;
+    for (0..4) |i| {
+        var buf: [64]u8 = undefined;
+        const s = try std.fmt.bufPrint(&buf, "\x1b]133;A\x07$ c{d}\r\n\x1b]133;C\x07out\r\n", .{i});
+        vt_write(t, s.ptr, s.len);
+    }
+    try zt.setBlockMode(true);
+
+    var ref: grid_ref_c.CGridRef = .{};
+    try testing.expectEqual(Result.success, grid_ref(t, .{
+        .tag = .viewport,
+        .value = .{ .viewport = .{ .x = 0, .y = 0 } },
+    }, &ref));
+    const want = zt.screens.active.pinAtViewport(.{ .x = 0, .y = 0 }).?;
+    try testing.expect(ref.toPin().?.eql(want));
+    var back: point.Coordinate = undefined;
+    try testing.expectEqual(Result.success, point_from_grid_ref(t, &ref, .viewport, &back));
+    try testing.expectEqual(point.Coordinate{ .x = 0, .y = 0 }, back);
 }

@@ -3,6 +3,8 @@ const assert = @import("../../quirks.zig").inlineAssert;
 const testing = std.testing;
 const Allocator = std.mem.Allocator;
 const point = @import("../point.zig");
+const Screen = @import("../Screen.zig");
+const block = @import("../block.zig");
 const size = @import("../size.zig");
 const FlattenedHighlight = @import("../highlight.zig").Flattened;
 const PageList = @import("../PageList.zig");
@@ -161,6 +163,80 @@ pub const ViewportSearch = struct {
         return true;
     }
 
+    /// Like `update`, but for what screen `s` shows. In block mode the rows
+    /// on screen can come from pages anywhere in the screen (see block.zig).
+    pub fn updateScreen(
+        self: *ViewportSearch,
+        s: *Screen,
+    ) Allocator.Error!bool {
+        // Block mode splits the text at each block (see
+        // `SlidingWindow.split_at_prompts`), so when it is turned on or off
+        // the pages are searched again.
+        if (self.window.split_at_prompts != s.blockModeOn()) {
+            self.window.split_at_prompts = s.blockModeOn();
+            self.reset();
+        }
+        const layout = block.layout(s) orelse return self.update(&s.pages);
+
+        // Search again if the pages shown changed, or if they include the
+        // active area, which programs write to (see `update`).
+        const fingerprint = &self.fingerprint;
+        if (!try fingerprint.updateShown(self.window.alloc, s, layout)) {
+            const due = if (self.active_dirty) |*dirty| due: {
+                const d = dirty.*;
+                dirty.* = false;
+                break :due d;
+            } else true;
+            if (!due) return false;
+            var node_: ?*PageList.List.Node = s.pages.getTopLeft(.active).node;
+            while (node_) |node| : (node_ = node.next) {
+                if (fingerprint.contains(node)) break;
+            } else return false;
+        }
+        if (self.active_dirty) |*v| v.* = false;
+
+        // The pages shown, in printed order. Where a page doesn't follow
+        // the one before it, a barrier ends the text before it, so no match
+        // joins the two, and as in `update` the pages before it that wrap
+        // onto it lead in. After each page, the pages that continue its
+        // last line are added, up to the next page shown and enough for a
+        // match across the end of the page.
+        self.window.clearAndRetainCapacity();
+        const overlap_len = self.window.needle.len -| 1;
+        const entries = fingerprint.entries.items;
+        var last: ?*PageList.List.Node = null;
+        for (entries, 0..) |entry, i| {
+            if (last == null or entry.node.prev != last) {
+                if (last != null) try self.window.appendBarrier();
+                var node_ = entry.node.prev;
+                var added: usize = 0;
+                // As in `update`, these are added walking back, which is
+                // only in order for one page: a needle longer than a page
+                // of text is unlikely.
+                while (node_) |node| : (node_ = node.prev) {
+                    if (node == last) break;
+                    const appended = try self.window.appendIfWrapped(node) orelse break;
+                    added += appended.content_len;
+                    if (added >= overlap_len) break;
+                }
+            }
+
+            var appended = try self.window.append(entry.node);
+            last = entry.node;
+            const next_shown: ?*PageList.List.Node = if (i + 1 < entries.len) entries[i + 1].node else null;
+            var added: usize = 0;
+            while (appended.last_row_wrapped and added < overlap_len) {
+                const node = last.?.next orelse break;
+                if (node == next_shown) break;
+                appended = try self.window.append(node);
+                last = node;
+                added += appended.content_len;
+            }
+        }
+
+        return true;
+    }
+
     /// Find the next match for the needle in the active area. This returns
     /// null when there are no more matches.
     pub fn next(self: *ViewportSearch) ?FlattenedHighlight {
@@ -178,6 +254,12 @@ pub const ViewportSearch = struct {
             node: *PageList.List.Node,
             serial: u64,
         };
+
+        /// True if page `node` is one of the entries.
+        fn contains(self: *const Fingerprint, node: *const PageList.List.Node) bool {
+            for (self.entries.items) |e| if (e.node == node) return true;
+            return false;
+        }
 
         pub fn deinit(self: *Fingerprint, alloc: Allocator) void {
             self.entries.deinit(alloc);
@@ -222,6 +304,42 @@ pub const ViewportSearch = struct {
 
             self.entries.shrinkRetainingCapacity(i);
             return changed or i != old_len;
+        }
+
+        /// Like `update`, for the pages with rows shown in block layout
+        /// `layout` of screen `s`: each once, in printed order. The new
+        /// entries are gathered after the old ones, then compared and moved
+        /// down, so the old fingerprint stays if allocation fails.
+        fn updateShown(
+            self: *Fingerprint,
+            alloc: Allocator,
+            s: *Screen,
+            layout: block.Layout,
+        ) Allocator.Error!bool {
+            const old_len = self.entries.items.len;
+            try self.entries.ensureTotalCapacity(alloc, old_len + s.pages.rows);
+            var l = layout;
+            rows: while (l.nextRun()) |r| {
+                const pin = switch (r) {
+                    .content => |run| run.pin,
+                    .rule, .blank => continue,
+                };
+                for (self.entries.items[old_len..]) |e| if (e.node == pin.node) continue :rows;
+                self.entries.appendAssumeCapacity(.{ .node = pin.node, .serial = pin.node.serial });
+            }
+
+            const new = self.entries.items[old_len..];
+            std.sort.insertion(Entry, new, s, struct {
+                fn lessThan(screen: *Screen, a: Entry, b: Entry) bool {
+                    return block.pageBefore(screen, a.node, b.node);
+                }
+            }.lessThan);
+            const changed = new.len != old_len or for (new, self.entries.items[0..old_len]) |a, b| {
+                if (a.node != b.node or a.serial != b.serial) break true;
+            } else false;
+            std.mem.copyForwards(Entry, self.entries.items[0..new.len], new);
+            self.entries.shrinkRetainingCapacity(new.len);
+            return changed;
         }
     };
 };
@@ -446,4 +564,281 @@ test "history search, no active area" {
     // Viewport doesn't contain active
     try testing.expect(!try search.update(&t.screens.active.pages));
     try testing.expect(search.next() == null);
+}
+
+test "block mode searches the rows on screen" {
+    const alloc = testing.allocator;
+    const io = testing.io;
+    var t: Terminal = try .init(io, alloc, .{ .cols = 10, .rows = 6 });
+    defer t.deinit(alloc);
+    const s = t.screens.active;
+
+    // An old block with a match, enough blocks to push it out of the
+    // active area, then the view scrolled down to it.
+    try block.testBlock(&t, "Fizz", 1);
+    for (0..4) |_| try block.testBlock(&t, "x", 2);
+    try block.testPrompt(&t, "");
+    try t.setBlockMode(true);
+    s.scroll(.top);
+
+    var search: ViewportSearch = try .init(alloc, "Fizz");
+    defer search.deinit();
+    try testing.expect(try search.updateScreen(s));
+    const h = search.next().?;
+    const sel = h.untracked();
+    try testing.expectEqual(point.Point{ .screen = .{
+        .x = 2,
+        .y = 0,
+    } }, s.pages.pointFromPin(.screen, sel.start).?);
+}
+
+test "block mode searches only a little past a page cut off a long line" {
+    const alloc = testing.allocator;
+    const io = testing.io;
+    var t: Terminal = try .init(io, alloc, .{
+        .cols = 80,
+        .rows = 10,
+        .max_scrollback_bytes = null,
+    });
+    defer t.deinit(alloc);
+    const s = t.screens.active;
+
+    // An old block, then one line soft wrapped over thousands of rows, so
+    // the pages on screen aren't next to each other and the first ends in
+    // the middle of that line.
+    try block.testBlock(&t, "old", 1);
+    {
+        var stream = t.vtStream();
+        defer stream.deinit();
+        stream.nextSlice("\x1b]133;A\x07$ \x1b]133;B\x07long\r\n\x1b]133;C\x07");
+        const run: [80]u8 = @splat('K');
+        for (0..10_000) |_| stream.nextSlice(&run);
+        stream.nextSlice("\r\n");
+    }
+    try block.testPrompt(&t, "");
+    try t.setBlockMode(true);
+    s.scroll(.top);
+
+    var search: ViewportSearch = try .init(alloc, "Q");
+    defer search.deinit();
+    _ = try search.updateScreen(s);
+
+    // The pages on screen, and at most one more to finish the cut-off
+    // line (a one-byte needle needs no overlap), not the whole line.
+    try testing.expectEqual(@as(usize, 2), search.fingerprint.entries.items.len);
+    try testing.expect(search.window.meta.len() <= 3);
+    try testing.expect(search.next() == null);
+}
+
+test "block mode finds a match wrapped onto a shown page from a hidden one" {
+    const alloc = testing.allocator;
+    const io = testing.io;
+    var t: Terminal = try .init(io, alloc, .{
+        .cols = 10,
+        .rows = 6,
+        .max_scrollback_bytes = null,
+    });
+    defer t.deinit(alloc);
+    const s = t.screens.active;
+
+    try block.testBlock(&t, "old", 1);
+    var edle: PageList.Pin = undefined;
+    {
+        var stream = t.vtStream();
+        defer stream.deinit();
+        stream.nextSlice("\x1b]133;A\x07$ \x1b]133;B\x07out\r\n\x1b]133;C\x07");
+
+        // Fill rows up to the last row of a page, then a word that wraps
+        // from it onto the next page.
+        while (true) {
+            const p = s.cursor.page_pin.*;
+            if (p.node.prev != null and p.y + 1 == p.node.page().capacity.rows) break;
+            stream.nextSlice("x\r\n");
+        }
+        stream.nextSlice("........NEEDLE");
+        edle = s.cursor.page_pin.*;
+        try testing.expect(edle.node.prev != null and edle.y == 0);
+
+        // More output, so the current prompt is on a later page.
+        for (0..edle.node.page().capacity.rows + 5) |_| stream.nextSlice("\r\ny");
+        stream.nextSlice("\r\n");
+    }
+    try block.testPrompt(&t, "");
+    try t.setBlockMode(true);
+
+    // Show the row with "EDLE" first in the scrolling part: the row with
+    // "NE" above it is hidden.
+    edle.x = 0;
+    s.scroll(.{ .pin = edle });
+
+    var search: ViewportSearch = try .init(alloc, "NEEDLE");
+    defer search.deinit();
+    _ = try search.updateScreen(s);
+    try testing.expect(!search.fingerprint.contains(edle.node.prev.?));
+    try testing.expect(search.next() != null);
+}
+
+test "block mode finds a match wrapped across two shown pages" {
+    const alloc = testing.allocator;
+    const io = testing.io;
+    var t: Terminal = try .init(io, alloc, .{
+        .cols = 10,
+        .rows = 6,
+        .max_scrollback_bytes = null,
+    });
+    defer t.deinit(alloc);
+    const s = t.screens.active;
+
+    // A one-line block on the last row of a page, wrapping onto the first
+    // row of the next, where the current block starts. The current
+    // block's page is shown first, then the older page.
+    try block.testBlock(&t, "old", 1);
+    {
+        var stream = t.vtStream();
+        defer stream.deinit();
+        stream.nextSlice("\x1b]133;A\x07$ \x1b]133;B\x07out\r\n\x1b]133;C\x07");
+        while (true) {
+            const p = s.cursor.page_pin.*;
+            if (p.node.prev != null and p.y + 1 == p.node.page().capacity.rows) break;
+            stream.nextSlice("x\r\n");
+        }
+        stream.nextSlice("\x1b]133;A\x07$ \x1b]133;B\x07     foobar\r\n\x1b]133;C\x07");
+        const p = s.cursor.page_pin.*;
+        try testing.expect(p.y == 1 and p.node.prev != null);
+    }
+    try block.testPrompt(&t, "");
+    try t.setBlockMode(true);
+
+    var search: ViewportSearch = try .init(alloc, "foobar");
+    defer search.deinit();
+    _ = try search.updateScreen(s);
+    try testing.expect(search.next() != null);
+}
+
+test "block mode searches each shown page once" {
+    const alloc = testing.allocator;
+    const io = testing.io;
+    var t: Terminal = try .init(io, alloc, .{
+        .cols = 10,
+        .rows = 6,
+        .max_scrollback_bytes = null,
+    });
+    defer t.deinit(alloc);
+    const s = t.screens.active;
+
+    // An old block whose last row wraps onto the next page, where a newer
+    // block starts: the newer page is shown first, and the
+    // older one's continuation is that same page.
+    try block.testBlock(&t, "old", 1);
+    {
+        var stream = t.vtStream();
+        defer stream.deinit();
+        stream.nextSlice("\x1b]133;A\x07$ \x1b]133;B\x07out\r\n\x1b]133;C\x07");
+        while (true) {
+            const p = s.cursor.page_pin.*;
+            if (p.y + 4 == p.node.page().capacity.rows) break;
+            stream.nextSlice("x\r\n");
+        }
+        stream.nextSlice("needle\r\nneedle\r\nneedle\r\n..........needle");
+    }
+    try block.testPrompt(&t, "needle");
+    try t.setBlockMode(true);
+    s.scroll(.{ .delta_row = 1 });
+
+    var search: ViewportSearch = try .init(alloc, "needle");
+    defer search.deinit();
+    _ = try search.updateScreen(s);
+
+    // No match is reported twice.
+    var seen: std.ArrayList(PageList.Pin) = .empty;
+    defer seen.deinit(alloc);
+    while (search.next()) |hl| {
+        const start = hl.startPin();
+        for (seen.items) |p| try testing.expect(!p.eql(start));
+        try seen.append(alloc, start);
+    }
+    try testing.expect(seen.items.len > 0);
+}
+
+test "block mode finds no match across pages shown apart" {
+    const alloc = testing.allocator;
+    const io = testing.io;
+    var t: Terminal = try .init(io, alloc, .{
+        .cols = 10,
+        .rows = 6,
+        .max_scrollback_bytes = null,
+    });
+    defer t.deinit(alloc);
+    const s = t.screens.active;
+
+    // "TOP" ends the first page and an old block. Hidden pages of a long
+    // block follow, whose last row, "BOT", starts the page of the current
+    // prompt. Both pages are shown, and nothing between them.
+    var top: PageList.Pin = undefined;
+    {
+        var stream = t.vtStream();
+        defer stream.deinit();
+        stream.nextSlice("\x1b]133;A\x07$ \x1b]133;B\x07old\r\n\x1b]133;C\x07");
+        while (true) {
+            const p = s.cursor.page_pin.*;
+            if (p.node.prev == null and p.y + 1 == p.node.page().capacity.rows) break;
+            stream.nextSlice("x\r\n");
+        }
+        top = s.cursor.page_pin.*;
+        stream.nextSlice("TOP\r\n");
+        stream.nextSlice("\x1b]133;A\x07$ \x1b]133;B\x07fill\r\n\x1b]133;C\x07");
+        while (true) {
+            const p = s.cursor.page_pin.*;
+            var pages: usize = 0;
+            var n: ?*PageList.List.Node = p.node;
+            while (n) |node| : (n = node.prev) pages += 1;
+            if (pages == 4 and p.y + 1 == p.node.page().capacity.rows) break;
+            stream.nextSlice("y\r\n");
+        }
+        stream.nextSlice("y\r\nBOT\r\n");
+    }
+    try block.testPrompt(&t, "");
+    try t.setBlockMode(true);
+    top.x = 0;
+    s.scroll(.{ .pin = top });
+    try testing.expect(s.viewportPoint(top) != null);
+
+    // Each part is found, but no match joins the two pages.
+    var part: ViewportSearch = try .init(alloc, "TOP");
+    defer part.deinit();
+    _ = try part.updateScreen(s);
+    try testing.expect(part.next() != null);
+    var across: ViewportSearch = try .init(alloc, "TOP\nBOT");
+    defer across.deinit();
+    _ = try across.updateScreen(s);
+    try testing.expectEqual(@as(usize, 2), across.fingerprint.entries.items.len);
+    try testing.expect(across.next() == null);
+}
+
+test "block mode highlights no match joining two blocks" {
+    const alloc = testing.allocator;
+    const io = testing.io;
+    var t: Terminal = try .init(io, alloc, .{ .cols = 10, .rows = 10 });
+    defer t.deinit(alloc);
+    const s = t.screens.active;
+
+    // Block a's last line "a0" and block b's prompt: next to each other in
+    // the text, apart on screen, where block b is shown above block a.
+    try block.testBlock(&t, "a", 1);
+    try block.testBlock(&t, "b", 1);
+    try block.testPrompt(&t, "");
+    try t.setBlockMode(true);
+
+    var search: ViewportSearch = try .init(alloc, "a0\n$ b");
+    defer search.deinit();
+    try testing.expect(try search.updateScreen(s));
+    try testing.expect(search.next() == null);
+
+    // Without block mode they are next to each other on screen too. A
+    // switch searches again, though the page shown and the active area
+    // are the same.
+    search.active_dirty = false;
+    try t.setBlockMode(false);
+    try testing.expect(try search.updateScreen(s));
+    try testing.expect(search.next() != null);
 }

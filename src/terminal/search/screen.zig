@@ -151,6 +151,7 @@ pub const ScreenSearch = struct {
             .history_results = .empty,
         };
         errdefer result.deinit();
+        result.active.window.split_at_prompts = screen.blockModeOn();
 
         // Update our initial active area state
         try result.reloadActive();
@@ -203,15 +204,19 @@ pub const ScreenSearch = struct {
         return self.active_results.items.len + self.history_results.items.len;
     }
 
-    /// Reinitialize cached search state after a screen resize. Reflow can
-    /// replace every PageList node, so even flattened highlights that weren't
-    /// selected contain invalid node pointers once either dimension changes.
+    /// Reinitialize cached search state after a screen resize or when the
+    /// block layout starts or stops applying. Reflow can replace every PageList node, so even flattened
+    /// highlights that weren't selected contain invalid node pointers once
+    /// either dimension changes. Block mode splits the text searched at
+    /// each block (see `SlidingWindow.split_at_prompts`), so its matches
+    /// differ.
     ///
     /// Returns true when the reset occurred. The replacement search has
     /// already loaded its active area through `init` in that case.
-    fn resetIfDimensionsChanged(self: *ScreenSearch) Allocator.Error!bool {
+    fn resetIfStale(self: *ScreenSearch) Allocator.Error!bool {
         if (self.screen.pages.rows == self.rows and
-            self.screen.pages.cols == self.cols)
+            self.screen.pages.cols == self.cols and
+            self.screen.blockModeOn() == self.active.window.split_at_prompts)
         {
             return false;
         }
@@ -315,7 +320,7 @@ pub const ScreenSearch = struct {
     pub fn feed(self: *ScreenSearch) Allocator.Error!void {
         // Resize/reflow invalidates every flattened result, not just search
         // state that needs another history feed.
-        _ = try self.resetIfDimensionsChanged();
+        _ = try self.resetIfStale();
 
         const history: *PageListSearch = if (self.history) |*h| &h.searcher else {
             // No history to feed, search is complete.
@@ -498,7 +503,7 @@ pub const ScreenSearch = struct {
     pub fn reloadActive(self: *ScreenSearch) Allocator.Error!void {
         // This check must precede all inspection of cached highlights and
         // searchers: column reflow may have freed every node they reference.
-        if (try self.resetIfDimensionsChanged()) return;
+        if (try self.resetIfStale()) return;
 
         // reloadActive only inspects the selected history result, so validate
         // that result without scanning every cached match on this hot path.
@@ -562,6 +567,7 @@ pub const ScreenSearch = struct {
                     self.needle(),
                     list,
                     history_node,
+                    self.active.window.split_at_prompts,
                 );
                 errdefer search.deinit();
 
@@ -593,6 +599,7 @@ pub const ScreenSearch = struct {
                 self.needle(),
             );
             defer window.deinit();
+            window.split_at_prompts = self.active.window.split_at_prompts;
             while (true) {
                 _ = try window.append(history.start_pin.node);
                 if (history.start_pin.node == history_node) break;
@@ -820,7 +827,7 @@ pub const ScreenSearch = struct {
         // A resize can replace any page node, including nodes retained by
         // flattened history results. Reset before reloadActive or tracking a
         // selected result so no pre-resize pointer is ever dereferenced.
-        _ = try self.resetIfDimensionsChanged();
+        _ = try self.resetIfStale();
 
         // Reload validates the selected history result before inspecting its
         // cached coordinates. Prune the remaining results afterward so every
@@ -2123,4 +2130,95 @@ test "feed after complete discovers prepended history pages" {
     try search.feed();
     try testing.expect(search.state.isComplete());
     try testing.expectEqual(5, search.matchesLen());
+}
+
+test "block mode finds no match joining two blocks" {
+    const alloc = testing.allocator;
+    const io = testing.io;
+    var t: Terminal = try .init(io, alloc, .{
+        .cols = 10,
+        .rows = 4,
+        .max_scrollback_bytes = std.math.maxInt(usize),
+    });
+    defer t.deinit(alloc);
+    try t.setBlockMode(true);
+    const list: *PageList = &t.screens.active.pages;
+    var s = t.vtStream();
+    defer s.deinit();
+
+    // Block "a" ends with "out" before block "b": next to each other in
+    // the text, apart on screen (see block.zig). One pair goes to history
+    // and one stays in the active area.
+    const pair = "\x1b]133;A\x07$ a\r\nout\r\n\x1b]133;A\x07$ b\r\n";
+    s.nextSlice(pair);
+    while (list.totalPages() < 2) s.nextSlice("x\r\n");
+    for (0..list.rows) |_| s.nextSlice("x\r\n");
+    s.nextSlice(pair);
+
+    var search: ScreenSearch = try .init(alloc, t.screens.active, "out\n$ b");
+    defer search.deinit();
+    try search.searchAll();
+    try testing.expectEqual(0, search.matchesLen());
+
+    // Output pushes both into history while the search runs, and a third
+    // pair with them (see `reloadActive`).
+    s.nextSlice(pair);
+    while (list.totalPages() < 3) s.nextSlice("x\r\n");
+    for (0..list.rows) |_| s.nextSlice("x\r\n");
+    try search.reloadActive();
+    try search.searchAll();
+    try testing.expectEqual(0, search.matchesLen());
+
+    // Without block mode each pair is a match. A switch searches again.
+    try t.setBlockMode(false);
+    try search.feed();
+    try search.searchAll();
+    try testing.expectEqual(3, search.matchesLen());
+    try t.setBlockMode(true);
+    try search.feed();
+    try search.searchAll();
+    try testing.expectEqual(0, search.matchesLen());
+}
+
+test "block mode never matches across prompts, also while the window is too small for blocks" {
+    const alloc = testing.allocator;
+    const io = testing.io;
+    var t: Terminal = try .init(io, alloc, .{ .cols = 10, .rows = 6 });
+    defer t.deinit(alloc);
+    var s = t.vtStream();
+    defer s.deinit();
+    // The cursor is in a running command's output, so resizing keeps the
+    // prompt rows (at a prompt, the shell redraws them).
+    s.nextSlice("\x1b]133;A\x07$ a\r\n\x1b]133;C\x07out\r\n\x1b]133;A\x07$ b\r\n\x1b]133;C\x07run");
+    try t.setBlockMode(true);
+
+    // In every window height, also below the layout's minimum, and for a
+    // search that saw the height change (it notices and starts again).
+    var search: ScreenSearch = try .init(alloc, t.screens.active, "out\n$ b");
+    defer search.deinit();
+    for ([_]u16{ 6, 2, 3, 2, 6 }) |rows| {
+        try t.resize(alloc, .{ .cols = 10, .rows = rows });
+
+        // With block mode off, the text is there and matches.
+        try t.setBlockMode(false);
+        var off: ScreenSearch = try .init(alloc, t.screens.active, "out\n$ b");
+        defer off.deinit();
+        try off.searchAll();
+        try testing.expectEqual(1, off.matchesLen());
+        try t.setBlockMode(true);
+
+        try search.feed();
+        try search.searchAll();
+        try testing.expectEqual(0, search.matchesLen());
+
+        var fresh: ScreenSearch = try .init(alloc, t.screens.active, "out\n$ b");
+        defer fresh.deinit();
+        try fresh.searchAll();
+        try testing.expectEqual(0, fresh.matchesLen());
+
+        var vs: @import("viewport.zig").ViewportSearch = try .init(alloc, "out\n$ b");
+        defer vs.deinit();
+        _ = try vs.updateScreen(t.screens.active);
+        try testing.expect(vs.next() == null);
+    }
 }

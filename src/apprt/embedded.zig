@@ -1632,7 +1632,7 @@ pub const CAPI = struct {
 
         fn pin(
             self: Point,
-            screen: *const terminal.Screen,
+            screen: *terminal.Screen,
         ) ?terminal.Pin {
             // The core point tag.
             const tag: terminal.point.Tag = switch (self.tag) {
@@ -1645,6 +1645,16 @@ pub const CAPI = struct {
             // Clamp our point to the screen bounds.
             const clamped_x = @min(self.x, screen.pages.cols -| 1);
             const clamped_y = @min(self.y, screen.pages.rows -| 1);
+
+            // Block mode lays out the viewport's rows itself. Its corners
+            // are the first and last cells shown.
+            if (tag == .viewport and screen.blockLayoutActive()) {
+                const vp = self.viewportCell(screen);
+                return if (self.coord_tag == .exact)
+                    screen.pinAtViewport(vp)
+                else
+                    screen.pinAtViewportNearest(vp, null, false);
+            }
 
             return switch (self.coord_tag) {
                 // Exact coordinates require a specific pin.
@@ -1670,6 +1680,18 @@ pub const CAPI = struct {
                 .bottom_right => screen.pages.getBottomRight(tag),
             };
         }
+
+        /// The viewport cell of a viewport point, clamped to the screen.
+        fn viewportCell(self: Point, screen: *const terminal.Screen) terminal.point.Coordinate {
+            return switch (self.coord_tag) {
+                .exact => .{
+                    .x = @intCast(@min(self.x, screen.pages.cols -| 1)),
+                    .y = @min(self.y, screen.pages.rows -| 1),
+                },
+                .top_left => .{ .x = 0, .y = 0 },
+                .bottom_right => .{ .x = screen.pages.cols - 1, .y = screen.pages.rows - 1 },
+            };
+        }
     };
 
     // ghostty_selection_s
@@ -1680,7 +1702,7 @@ pub const CAPI = struct {
 
         fn core(
             self: Selection,
-            screen: *const terminal.Screen,
+            screen: *terminal.Screen,
         ) ?terminal.Selection {
             return .{
                 .bounds = .{ .untracked = .{
@@ -1934,9 +1956,30 @@ pub const CAPI = struct {
         surface.core_surface.renderer_state.mutex.lockUncancelable(global.io());
         defer surface.core_surface.renderer_state.mutex.unlock(global.io());
 
-        const core_sel = sel.core(
-            surface.core_surface.renderer_state.terminal.screens.active,
-        ) orelse return false;
+        // In block mode the window shows runs of rows from anywhere in the
+        // screen, not one range: read what it shows.
+        const screen = surface.core_surface.renderer_state.terminal.screens.active;
+        if (sel.tl.tag == .viewport and sel.br.tag == .viewport) shown: {
+            const shown = (terminal.block.shownText(
+                screen,
+                global.alloc(),
+                sel.tl.viewportCell(screen),
+                sel.br.viewportCell(screen),
+                sel.rectangle,
+            ) catch return false) orelse break :shown;
+            const vp = surface.core_surface.textViewport(shown.first, shown.last);
+            result.* = .{
+                .tl_px_x = vp.tl_px_x,
+                .tl_px_y = vp.tl_px_y,
+                .offset_start = vp.offset_start,
+                .offset_len = vp.offset_len,
+                .text = shown.text.ptr,
+                .text_len = shown.text.len,
+            };
+            return true;
+        }
+
+        const core_sel = sel.core(screen) orelse return false;
 
         return readTextLocked(surface, core_sel, result);
     }
@@ -2533,12 +2576,12 @@ pub const CAPI = struct {
                 const screen: *terminal.Screen = surface.renderer_state.terminal.screens.active;
                 const pos = try ptr.getCursorPos();
                 const pt_viewport = surface.posToViewport(pos.x, pos.y);
-                const pin = screen.pages.pin(.{
-                    .viewport = .{
-                        .x = pt_viewport.x,
-                        .y = pt_viewport.y,
-                    },
+                const pin = screen.pinAtViewport(.{
+                    .x = pt_viewport.x,
+                    .y = pt_viewport.y,
                 }) orelse {
+                    // In block mode, rules and empty rows have no pin.
+                    if (screen.blockLayoutActive()) return false;
                     if (comptime std.debug.runtime_safety) unreachable;
                     return false;
                 };

@@ -62,6 +62,11 @@ const Node = struct {
     data: Data,
     serial: u64,
 
+    /// Row coordinate of this page's first row while indexing is enabled.
+    /// Adjacent pages' coordinates differ by the earlier page's row count.
+    /// The origin is arbitrary and may wrap when prepending history.
+    row_start: usize = 0,
+
     /// How the backing memory of the embedded Page was allocated. Pool-owned
     /// memory is always a full standard-size item from the memory
     /// pool, regardless of the page layout size. Heap-owned memory
@@ -94,6 +99,39 @@ const Node = struct {
 
     /// The backing-memory representation currently stored by this node.
     pub const Storage = enum { resident, compressed };
+
+    /// A prompt row in [start, end), without restoring compressed contents.
+    pub fn promptRow(self: *Node, direction: Direction, start: usize, end: usize) ?usize {
+        assert(start <= end and end <= self.rows());
+        return switch (self.data) {
+            .resident => |*p| found: {
+                const row_slice = p.rows.ptr(p.memory)[start..end];
+                const index = switch (direction) {
+                    .right_down => @import("page.zig").Row.firstPrompt(row_slice),
+                    .left_up => @import("page.zig").Row.lastPrompt(row_slice),
+                } orelse break :found null;
+                break :found start + index;
+            },
+            .compressed => |c| found: {
+                switch (direction) {
+                    .right_down => for (c.prompt_rows) |y| {
+                        if (y >= end) break;
+                        if (y >= start) break :found y;
+                    },
+                    .left_up => {
+                        var i = c.prompt_rows.len;
+                        while (i > 0) {
+                            i -= 1;
+                            const y = c.prompt_rows[i];
+                            if (y < start) break;
+                            if (y < end) break :found y;
+                        }
+                    },
+                }
+                break :found null;
+            },
+        };
+    }
 
     /// Return the terminal page stored in this node.
     ///
@@ -404,6 +442,15 @@ pool: MemoryPool,
 /// The list of pages in the screen.
 pages: List,
 
+/// Block layout needs the printed position of arbitrary rows without
+/// walking scrollback. The classic viewport doesn't use this index.
+row_indexed: bool = false,
+
+/// Revision of the left edge of the history, changed only on prepend.
+/// Consumers with semantic ranges may need to rediscover a range that
+/// began at the old first row.
+prepend_serial: u64 = 0,
+
 /// The next globally unique reference generation for this PageList. A
 /// generation is assigned whenever a page is allocated, reused as new, or
 /// changed in place such that existing page coordinates are no longer stable.
@@ -468,6 +515,9 @@ limits: Limits,
 /// The total number of rows represented by this PageList. This is used
 /// specifically for scrollbar information so we can have the total size.
 total_rows: usize,
+
+/// The rows pruned from the top of the screen so far.
+pruned_rows: usize = 0,
 
 /// The list of tracked pins. These are kept up to date automatically.
 tracked_pins: PinSet,
@@ -830,6 +880,7 @@ pub inline fn pauseIntegrityChecks(self: *PageList, pause: bool) void {
 const IntegrityError = error{
     MaxLinesExceeded,
     PageSerialInvalid,
+    RowIndexMismatch,
     TotalRowsMismatch,
     TrackedPinInvalid,
     ViewportPinOffsetMismatch,
@@ -849,7 +900,11 @@ fn verifyIntegrity(self: *const PageList) IntegrityError!void {
     var actual_total: usize = 0;
     {
         var node_ = self.pages.first;
+        const row_origin = if (self.pages.first) |first| first.row_start else 0;
         while (node_) |node| {
+            if (self.row_indexed and node.row_start -% row_origin != actual_total) {
+                return IntegrityError.RowIndexMismatch;
+            }
             actual_total += node.rows();
             node_ = node.next;
 
@@ -996,6 +1051,7 @@ pub fn deinit(self: *PageList) void {
 /// memory to fit the active area.
 pub fn reset(self: *PageList) void {
     defer self.assertIntegrity();
+    defer if (self.row_indexed) self.setRowIndex(true);
 
     // Reset discards all scrollback, so there is nothing left to compress.
     self.page_compression.reset();
@@ -1321,6 +1377,13 @@ pub const Resize = struct {
 /// TODO: docs
 pub fn resize(self: *PageList, opts: Resize) Allocator.Error!void {
     defer self.assertIntegrity();
+
+    // A column resize can repack or replace every page. Rebuild the index
+    // after reflow, even if reflow failed partway through. A height-only
+    // resize only adds or removes rows from the ends.
+    const reindex = self.row_indexed and (opts.cols orelse self.cols) != self.cols;
+    if (reindex) self.row_indexed = false;
+    defer if (reindex) self.setRowIndex(true);
 
     // Resizing forces all nodes to be decompressed today so we need to
     // reschedule compression.
@@ -3517,10 +3580,7 @@ pub fn scroll(self: *PageList, behavior: Scroll) void {
     // Moving the viewport changes which historical pages are visible. Restart
     // traversal so pages which leave the viewport are reconsidered after the
     // renderer's idle delay. False positives from clamped scrolling are cheap.
-    defer {
-        self.page_compression.reset();
-        self.page_compression.markActivity();
-    }
+    defer self.noteViewportChanged();
 
     switch (behavior) {
         .active => self.viewport = .active,
@@ -3716,6 +3776,13 @@ pub fn scroll(self: *PageList, behavior: Scroll) void {
             self.viewport_pin_row_offset = null; // invalidate cache
         },
     }
+}
+
+/// Reconsider pages for compression after a presentation changes which
+/// rows it shows. False positives from a clamped scroll are harmless.
+pub fn noteViewportChanged(self: *PageList) void {
+    self.page_compression.reset();
+    self.page_compression.markActivity();
 }
 
 /// Jump the viewport forwards (positive) or backwards (negative) a set number of
@@ -3925,6 +3992,7 @@ pub fn compact(self: *PageList, node: *List.Node) Allocator.Error!?*List.Node {
     }
 
     // Insert the new page and destroy the old one
+    new_node.row_start = node.row_start;
     self.pages.insertBefore(node, new_node);
     self.pages.remove(node);
     self.destroyNode(node);
@@ -4024,6 +4092,7 @@ pub fn split(
     }
     page.size.rows -= y_end - y_start;
 
+    target.row_start = original_node.row_start +% y_start;
     self.pages.insertAfter(original_node, target);
 }
 
@@ -4303,6 +4372,7 @@ pub fn grow(self: *PageList) Allocator.Error!?*List.Node {
                 v.* -= first.rows();
             }
         }
+        self.pruned_rows += first.rows();
 
         // Update any tracked pins that point to this page to point to the
         // new first page to the top-left, and mark them as garbage.
@@ -4355,6 +4425,7 @@ pub fn grow(self: *PageList) Allocator.Error!?*List.Node {
         first.data = .{ .resident = .initBuf(.init(item), layout) };
         const page = first.page();
         page.size.rows = 1;
+        first.row_start = last.row_start +% last.rows();
         self.pages.insertAfter(last, first);
         self.total_rows += 1;
         self.pushGrowHint(grow_cap.need, grow_cap.used);
@@ -4385,6 +4456,7 @@ pub fn grow(self: *PageList) Allocator.Error!?*List.Node {
 
     // We need to allocate a new memory buffer.
     const next_node = try self.createPage(.{ .cap = cap });
+    next_node.row_start = last.row_start +% last.rows();
     // we don't errdefer this because we've added it to the linked
     // list and its fine to have dangling unused pages.
     self.pages.append(next_node);
@@ -5077,6 +5149,7 @@ pub fn increaseCapacity(
     }
 
     // Insert this page and destroy the old page
+    new_node.row_start = node.row_start;
     self.pages.insertBefore(node, new_node);
     self.pages.remove(node);
     self.destroyNode(node);
@@ -5240,7 +5313,9 @@ pub const PageAllocation = struct {
         // No fallible work remains. Publish the page and update every cached
         // quantity affected by inserting rows above the existing first page.
         errdefer comptime unreachable;
+        node.row_start = destination.pages.first.?.row_start -% node.rows();
         destination.pages.prepend(node);
+        destination.prepend_serial +%= 1;
         destination.page_size = page_size;
         destination.total_rows = total_rows;
         if (destination.viewport == .pin) {
@@ -5506,12 +5581,12 @@ const IncrementalCompressionState = struct {
     next_serial: u64 = 0,
 
     /// Record activity without disturbing valid traversal progress.
-    fn markActivity(self: *IncrementalCompressionState) void {
+    pub fn markActivity(self: *IncrementalCompressionState) void {
         self.activity_serial +%= 1;
     }
 
     /// Discard traversal progress without changing the activity token.
-    fn reset(self: *IncrementalCompressionState) void {
+    pub fn reset(self: *IncrementalCompressionState) void {
         const activity_serial: u48 = self.activity_serial;
         self.* = .{ .activity_serial = activity_serial };
     }
@@ -5539,6 +5614,9 @@ const CompressionIterator = struct {
     active: *List.Node,
     viewport_first: *List.Node,
     viewport_last: *List.Node,
+
+    /// Pages to skip besides the viewport (see `compressKeeping`).
+    keep: []const *List.Node = &.{},
 
     fn init(self: *const PageList) CompressionIterator {
         return .{
@@ -5568,6 +5646,7 @@ const CompressionIterator = struct {
 
             const node = self.current;
             self.current = node.next.?;
+            if (std.mem.indexOfScalar(*List.Node, self.keep, node) != null) continue;
             return node;
         }
 
@@ -5614,11 +5693,23 @@ const compressPage_tw = tripwire.module(
 /// that every page was compressed.
 pub fn compress(
     self: *PageList,
-    mode: enum { incremental, drain, full },
+    mode: CompressionMode,
+) IncrementalCompressionResult {
+    return self.compressKeeping(mode, &.{});
+}
+
+pub const CompressionMode = enum { incremental, drain, full };
+
+/// Like `compress`, but never compresses the pages in `keep`: block mode
+/// shows pages outside the viewport (see Terminal.compress).
+pub fn compressKeeping(
+    self: *PageList,
+    mode: CompressionMode,
+    keep: []const *List.Node,
 ) IncrementalCompressionResult {
     return switch (mode) {
-        .incremental => self.compressIncremental(),
-        .drain => while (true) switch (self.compressIncremental()) {
+        .incremental => self.compressIncremental(keep),
+        .drain => while (true) switch (self.compressIncremental(keep)) {
             .pending => continue,
             .complete => break .complete,
             .unsupported => break .unsupported,
@@ -5631,7 +5722,7 @@ pub fn compress(
                 break :full .unsupported;
             }
 
-            self.compressFull();
+            self.compressFull(keep);
 
             // Full compression has no continuation. Discard any partial
             // incremental cursor so later activity starts at the oldest page.
@@ -5643,7 +5734,7 @@ pub fn compress(
 }
 
 /// Perform one candidate-bounded incremental cold-history compression step.
-fn compressIncremental(self: *PageList) IncrementalCompressionResult {
+fn compressIncremental(self: *PageList, keep: []const *List.Node) IncrementalCompressionResult {
     const state = &self.page_compression;
 
     // If we can't reclaim virtual memory, compression is unsupported.
@@ -5673,6 +5764,11 @@ fn compressIncremental(self: *PageList) IncrementalCompressionResult {
         state.last_serial = null;
         it = .init(self);
     }
+
+    // The pages to keep are skipped from here on. The search for the
+    // marker above passes them, so it finds a marker page that is kept
+    // now, and costs no lookup in `keep` per page.
+    it.keep = keep;
 
     // Keep track of our next_serial
     state.next_serial = self.page_serial;
@@ -5717,8 +5813,9 @@ fn compressIncremental(self: *PageList) IncrementalCompressionResult {
 }
 
 /// Compress every fully historical resident page which is currently cold.
-fn compressFull(self: *PageList) void {
+fn compressFull(self: *PageList, keep: []const *List.Node) void {
     var it: CompressionIterator = .init(self);
+    it.keep = keep;
     while (it.next()) |node| {
 
         // Don't restore an already-compressed page just to recompress it.
@@ -6334,6 +6431,12 @@ fn eraseRows(
     // Erased history rows are gone for good, so mark the pins that pointed
     // to them as garbage.
     const discard = tl_pt == .history;
+    // Erasing a prefix keeps every retained row's coordinate. Erasing
+    // active rows can leave history on both sides of a page replacement.
+    // Reindex once the list has been restored to a contiguous range.
+    const reindex = self.row_indexed and !discard;
+    if (reindex) self.row_indexed = false;
+    defer if (reindex) self.setRowIndex(true);
 
     // A pageIterator iterates one page at a time from the back forward.
     // "back" here is in terms of scrollback, but actually the front of the
@@ -6412,6 +6515,7 @@ fn eraseRows(
         }
 
         // Our new size is the amount we scrolled
+        if (discard) chunk.node.row_start +%= chunk.end;
         page.size.rows = @intCast(scroll_amount);
         erased += chunk.end;
     }
@@ -6594,6 +6698,153 @@ fn pinIsTop(self: *const PageList, p: Pin) bool {
     return p.y == 0 and p.node == self.pages.first.?;
 }
 
+/// Enable direct lookup of a live pin's printed row. Initializing the
+/// index visits page headers only and never restores compressed contents.
+pub fn setRowIndex(self: *PageList, enabled: bool) void {
+    self.row_indexed = enabled;
+    if (!enabled) return;
+    var row: usize = 0;
+    var next = self.pages.first;
+    while (next) |node| : (next = node.next) {
+        node.row_start = row;
+        row += node.rows();
+    }
+}
+
+/// Zero-based printed row of a valid pin, with the row index enabled.
+pub inline fn rowNumber(self: *const PageList, p: Pin) usize {
+    assert(self.row_indexed);
+    return (p.node.row_start -% self.pages.first.?.row_start) + p.y;
+}
+
+fn testRowIndex(self: *PageList) !void {
+    const testing = std.testing;
+    var y: usize = 0;
+    var next = self.pages.first;
+    while (next) |node| : (next = node.next) {
+        for (0..node.rows()) |i| {
+            const p: Pin = .{ .node = node, .y = @intCast(i) };
+            try testing.expectEqual(y, self.rowNumber(p));
+            try testing.expectEqual(y, self.pointFromPin(.screen, p).?.screen.y);
+            y += 1;
+        }
+    }
+    try testing.expectEqual(self.total_rows, y);
+}
+
+test "PageList prompt queries preserve compressed storage in both directions" {
+    const testing = std.testing;
+    var s = try init(testing.allocator, .{ .cols = 80, .rows = 6, .max_size = null, .max_lines = null });
+    defer s.deinit();
+    for (0..1200) |_| _ = try s.grow();
+    const node = s.pages.first.?;
+    const n: usize = node.rows();
+    const expected = [_]usize{ 0, n / 2, n - 1 };
+    for (expected) |y| node.page().getRow(y).semantic_prompt = .prompt;
+    if (s.compress(.full) == .unsupported) return error.SkipZigTest;
+    try testing.expect(node.data == .compressed);
+    for ([_]Direction{ .right_down, .left_up }) |dir| {
+        for ([_]usize{ 0, 1, n / 2, n - 1, n }) |start| {
+            for ([_]usize{ start, @min(start + 1, n), n }) |end| {
+                const want: ?usize = switch (dir) {
+                    .right_down => find: {
+                        for (expected) |y| if (y >= start and y < end) break :find y;
+                        break :find null;
+                    },
+                    .left_up => find: {
+                        var i = expected.len;
+                        while (i > 0) {
+                            i -= 1;
+                            const y = expected[i];
+                            if (y >= start and y < end) break :find y;
+                        }
+                        break :find null;
+                    },
+                };
+                try testing.expectEqual(want, node.promptRow(dir, start, end));
+                try testing.expect(node.data == .compressed);
+            }
+        }
+    }
+}
+
+test "PageList row index follows every page-list mutation" {
+    const testing = std.testing;
+    var s = try init(testing.allocator, .{ .cols = 80, .rows = 12, .max_size = null, .max_lines = null });
+    defer s.deinit();
+    s.setRowIndex(true);
+    try testRowIndex(&s);
+
+    for (0..600) |_| _ = try s.grow();
+    try testRowIndex(&s);
+    const middle = s.pin(.{ .screen = .{ .y = 350 } }).?;
+    if (middle.y != 0) try s.split(middle);
+    try testRowIndex(&s);
+    const first = try s.increaseCapacity(s.pages.first.?, null);
+    try testRowIndex(&s);
+    _ = try s.compact(first);
+    try testRowIndex(&s);
+
+    // A prepend wraps the index origin. Retained page coordinates don't
+    // change, including when the next prepend is compressed.
+    for ([_]bool{ false, true }) |compressed| {
+        var allocation = try s.allocatePage(.{ .cols = 80, .rows = 3 });
+        defer allocation.deinit();
+        allocation.page().size.rows = 3;
+        try allocation.finalize(.prepend, .{ .compress = compressed });
+        try testRowIndex(&s);
+    }
+    s.eraseHistory(.{ .screen = .{ .y = 8 } });
+    try testRowIndex(&s);
+    // eraseActive's existing boundary-range contract requires the erased
+    // rows to begin at a page boundary when history shares that page.
+    try s.split(s.getTopLeft(.active));
+    s.eraseActive(3);
+    try testRowIndex(&s);
+    for ([_]bool{ false, true }) |reflow| {
+        try s.resize(.{ .cols = 53, .rows = 24, .reflow = reflow });
+        try testRowIndex(&s);
+        try s.resize(.{ .cols = 91, .rows = 4, .reflow = reflow });
+        try testRowIndex(&s);
+    }
+    s.setMaxLines(10);
+    for (0..500) |_| _ = try s.grow();
+    try testRowIndex(&s);
+    s.reset();
+    try testRowIndex(&s);
+    s.setRowIndex(false);
+    try s.resize(.{ .cols = 27, .rows = 19 });
+    for (0..200) |_| _ = try s.grow();
+    s.setRowIndex(true);
+    try testRowIndex(&s);
+
+    // A clone has its own origin and starts without the optional index.
+    var copy = try s.clone(testing.allocator, .{ .top = .{ .screen = .{} } });
+    defer copy.deinit();
+    try testing.expect(!copy.row_indexed);
+    copy.setRowIndex(true);
+    try testRowIndex(&copy);
+}
+
+test "PageList row index remains valid after a failed column resize" {
+    const testing = std.testing;
+    var failures: usize = 0;
+    for (0..12) |fail_after| {
+        var failing = testing.FailingAllocator.init(testing.allocator, .{});
+        var s = try init(failing.allocator(), .{ .cols = 80, .rows = 12, .max_size = null, .max_lines = null });
+        defer s.deinit();
+        for (0..500) |_| _ = try s.grow();
+        s.setRowIndex(true);
+        failing.fail_index = failing.alloc_index + fail_after;
+        s.resize(.{ .cols = 300, .rows = 12 }) catch |err| switch (err) {
+            error.OutOfMemory => failures += 1,
+        };
+        try testing.expect(s.row_indexed);
+        try testRowIndex(&s);
+    }
+    try testing.expect(failures > 0);
+}
+
 /// Convert a pin to a point in the given context. If the pin can't fit
 /// within the given tag (i.e. its in the history but you requested active),
 /// then this will return null.
@@ -6604,6 +6855,10 @@ fn pinIsTop(self: *const PageList, p: Pin) bool {
 ///
 /// Therefore, this is recommended only very rarely.
 pub fn pointFromPin(self: *const PageList, tag: point.Tag, p: Pin) ?point.Point {
+    if (tag == .screen and self.row_indexed) return .{ .screen = .{
+        .x = p.x,
+        .y = std.math.cast(u32, self.rowNumber(p)) orelse return null,
+    } };
     const tl = self.getTopLeft(tag);
 
     // Count our first page which is special because it may be partial.
@@ -7659,14 +7914,17 @@ pub const MemoryStats = struct {
     /// Exact encoded allocations retained for compressed pages.
     encoded_bytes: usize = 0,
 
+    /// Prompt-offset allocations retained alongside compressed data.
+    compressed_metadata_bytes: usize = 0,
+
     /// Estimate resident page backing storage after compression.
     pub fn estimatedResidentBytes(self: MemoryStats) usize {
-        return self.resident_backing_bytes + self.encoded_bytes;
+        return self.resident_backing_bytes + self.encoded_bytes + self.compressed_metadata_bytes;
     }
 
     /// Estimate physical bytes avoided by compressed page backing storage.
     pub fn estimatedSavings(self: MemoryStats) usize {
-        return self.decommitted_raw_bytes -| self.encoded_bytes;
+        return self.decommitted_raw_bytes -| (self.encoded_bytes + self.compressed_metadata_bytes);
     }
 };
 
@@ -7700,6 +7958,7 @@ pub fn memoryStats(self: *const PageList) MemoryStats {
                 // item can have an unused tail which remains resident.
                 result.resident_backing_bytes += backing_len - raw_len;
                 result.encoded_bytes += compressed.encoded.len;
+                result.compressed_metadata_bytes += compressed.prompt_rows.len * @sizeOf(size.CellCountInt);
             },
         }
     }
@@ -7720,8 +7979,8 @@ pub const MemoryUsage = struct {
     virtual_bytes: usize = 0,
 
     /// Bytes of physical memory used by pages. A resident page counts its
-    /// full allocated size. A compressed page counts its encoded data plus
-    /// any unused tail of its pool item, which compression doesn't release.
+    /// full allocated size. A compressed page counts its encoded data, retained
+    /// prompt offsets and any unused tail of its pool item.
     /// This is the same as `MemoryStats.estimatedResidentBytes`.
     resident_bytes: usize = 0,
 
@@ -7897,6 +8156,7 @@ const Limits = struct {
             // by paths that already adjusted total_rows.
             pagelist.erasePage(first, mode);
             pagelist.total_rows -= first_rows;
+            pagelist.pruned_rows += first_rows;
             removed += first_rows;
         }
 
@@ -9847,6 +10107,36 @@ test "PageList memory usage" {
     try testing.expect(erased.pages < restored.pages);
     try testing.expectEqual(before.virtual_bytes, erased.virtual_bytes);
     try testing.expect(erased.resident_bytes < restored.resident_bytes);
+}
+
+test "PageList memory stats include retained prompt offsets" {
+    const testing = std.testing;
+    var s = try init(testing.allocator, .{ .cols = 80, .rows = 24 });
+    defer s.deinit();
+    try s.growColdPagesForTest(2);
+    const first = s.pages.first.?;
+    for ([_]usize{ 0, 2, 4 }) |y| first.page().getRow(y).semantic_prompt = .prompt;
+    if (s.compress(.full) == .unsupported) return error.SkipZigTest;
+    try testing.expect(first.isCompressed());
+    const memory = s.memoryStats();
+    const metadata = 3 * @sizeOf(size.CellCountInt);
+    try testing.expectEqual(
+        memory.resident_backing_bytes + memory.encoded_bytes + metadata,
+        memory.estimatedResidentBytes(),
+    );
+    try testing.expectEqual(
+        memory.decommitted_raw_bytes - memory.encoded_bytes - metadata,
+        memory.estimatedSavings(),
+    );
+    try testing.expectEqual(memory.estimatedResidentBytes(), s.memoryUsage().resident_bytes);
+    try testing.expect(first.isCompressed());
+    const raw = first.metadata().memory.len;
+    const encoded = first.data.compressed.encoded.len;
+    _ = first.page();
+    try testing.expectEqual(
+        memory.estimatedResidentBytes() + raw - encoded - metadata,
+        s.memoryUsage().resident_bytes,
+    );
 }
 
 test "PageList memory stats do not restore compressed pages" {

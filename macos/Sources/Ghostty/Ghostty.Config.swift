@@ -600,6 +600,14 @@ extension Ghostty {
             return ResizeOverlay(rawValue: str) ?? .after_first
         }
 
+        var blockMode: Bool {
+            guard let config = self.config else { return false }
+            var v = false
+            let key = "block-mode"
+            _ = ghostty_config_get(config, &v, key, UInt(key.lengthOfBytes(using: .utf8)))
+            return v
+        }
+
         var resizeOverlayPosition: ResizeOverlayPosition {
             let defaultValue = ResizeOverlayPosition.center
             guard let config = self.config else { return defaultValue }

@@ -125,6 +125,7 @@ extension Ghostty {
                     SurfaceSearchOverlay(
                         surfaceView: surfaceView,
                         searchState: searchState,
+                        blockMode: surfaceView.derivedConfig.blockMode,
                         onClose: {
                             surfaceView.endSearch()
                         }
@@ -326,11 +327,28 @@ extension Ghostty {
     struct SurfaceSearchOverlay: View {
         let surfaceView: SurfaceView
         @ObservedObject var searchState: SurfaceView.SearchState
+
+        /// Block mode shows the current block at the top: the box opens
+        /// at the bottom right so it doesn't cover the prompt.
+        let blockMode: Bool
         let onClose: () -> Void
-        @State private var corner: Corner = .topRight
+        @State private var corner: Corner
         @State private var dragOffset: CGSize = .zero
         @State private var barSize: CGSize = .zero
         @FocusState private var isSearchFieldFocused: Bool
+
+        init(
+            surfaceView: SurfaceView,
+            searchState: SurfaceView.SearchState,
+            blockMode: Bool,
+            onClose: @escaping () -> Void
+        ) {
+            self.surfaceView = surfaceView
+            self._searchState = ObservedObject(wrappedValue: searchState)
+            self.blockMode = blockMode
+            self.onClose = onClose
+            self._corner = State(initialValue: blockMode ? .bottomRight : .topRight)
+        }
 
         private let padding: CGFloat = 8
 
@@ -423,6 +441,11 @@ extension Ghostty {
                 .onAppear {
                     isSearchFieldFocused = true
                 }
+                .onChange(of: blockMode) { on in
+                    // Block mode changed while searching: move to the other
+                    // edge, keeping the side the user dragged it to.
+                    corner = corner.vertical(top: !on)
+                }
                 .onReceive(NotificationCenter.default.publisher(for: .ghosttySearchFocus)) { notification in
                     guard notification.object as? SurfaceView === surfaceView else { return }
                     DispatchQueue.main.async {
@@ -470,6 +493,14 @@ extension Ghostty {
 
         enum Corner {
             case topLeft, topRight, bottomLeft, bottomRight
+
+            /// The corner on the same side, at the top or the bottom.
+            func vertical(top: Bool) -> Corner {
+                switch self {
+                case .topLeft, .bottomLeft: return top ? .topLeft : .bottomLeft
+                case .topRight, .bottomRight: return top ? .topRight : .bottomRight
+                }
+            }
 
             var alignment: Alignment {
                 switch self {

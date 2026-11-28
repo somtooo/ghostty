@@ -195,6 +195,7 @@ pub const DerivedConfig = struct {
     enquiry_response: []const u8,
     xt_checksum_report: bool,
     xt_checksum_extension: terminalpkg.xt_checksum.Flags,
+    block_mode: bool,
     conditional_state: configpkg.ConditionalState,
 
     pub fn init(
@@ -234,6 +235,7 @@ pub const DerivedConfig = struct {
             .enquiry_response = try alloc.dupe(u8, config.@"enquiry-response"),
             .xt_checksum_report = config.@"vt-xt-checksum-report",
             .xt_checksum_extension = xtChecksumFlags(config.@"vt-xt-checksum-extension"),
+            .block_mode = config.@"block-mode",
             .conditional_state = config._conditional_state,
 
             // This has to be last so that we copy AFTER the arena allocations
@@ -300,6 +302,9 @@ pub fn init(self: *Termio, alloc: Allocator, opts: termio.Options) !void {
     // The default palette may be an allocator-owned copy, so it is set
     // once the terminal owns its memory and can release it on deinit.
     try term.colors.palette.changeDefault(alloc, opts.config.palette);
+
+    // Block mode only changes how the terminal is presented.
+    try term.setBlockMode(opts.config.block_mode);
 
     // Setup our terminal size in pixels for certain requests.
     term.width_px = term.cols * opts.size.cell.width;
@@ -499,6 +504,11 @@ pub fn changeConfig(self: *Termio, td: *ThreadData, config: *DerivedConfig) !voi
     };
     self.terminal.flags.dirty.palette = true;
 
+    // Block mode applies on the next frame without touching contents.
+    self.terminal.setBlockMode(config.block_mode) catch |err| {
+        log.warn("error changing block mode err={}", .{err});
+    };
+
     // Update all our other colors
     self.terminal.colors.background.default = config.background.toTerminalRGB();
     self.terminal.colors.foreground.default = config.foreground.toTerminalRGB();
@@ -651,6 +661,14 @@ pub fn clearScreen(self: *Termio, td: *ThreadData, history: bool) !void {
         // self.terminal.markSemanticPrompt(.command);
         // assert(!self.terminal.cursorIsAtPrompt());
         self.terminal.eraseDisplay(.complete, false);
+
+        // Erasing at a prompt moved the screen into history. Block mode
+        // shows history right next to the prompt, so erase it as asked
+        // (also in a window too small for the layout: it would show the
+        // erased rows when the window grows).
+        if (history and self.terminal.screens.active.blockModeOn()) {
+            self.terminal.eraseDisplay(.scrollback, false);
+        }
     }
 
     // If we reached here it means we're at a prompt, so we send a form-feed.
@@ -665,6 +683,14 @@ pub fn scrollViewport(
     self.renderer_state.mutex.lockUncancelable(global.io());
     defer self.renderer_state.mutex.unlock(global.io());
     self.terminal.scrollViewport(scroll);
+}
+
+/// Scroll by a fraction of a page (see `Terminal.scrollPage`). Sized under
+/// the lock, so in block mode the page matches the layout it scrolls.
+pub fn scrollPage(self: *Termio, page: termio.Message.ScrollPage) void {
+    self.renderer_state.mutex.lockUncancelable(global.io());
+    defer self.renderer_state.mutex.unlock(global.io());
+    self.terminal.scrollPage(page);
 }
 
 /// Jump the viewport to the prompt.

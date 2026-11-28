@@ -11,6 +11,7 @@ const selection_c = @import("selection.zig");
 const terminal_c = @import("terminal.zig");
 const Terminal = @import("../Terminal.zig");
 const PageList = @import("../PageList.zig");
+const blockpkg = @import("../block.zig");
 const Result = @import("result.zig").Result;
 const RenderState = @import("../render.zig").RenderState;
 
@@ -647,6 +648,8 @@ pub fn placement_render_info(
     return .success;
 }
 
+const ViewportPos = struct { col: i32, row: i32, visible: bool };
+
 /// Compute viewport-relative position of a placement, for the C API
 /// functions that inspect the storage. Drawing doesn't use this. The
 /// render state positions placements on its own.
@@ -665,7 +668,7 @@ fn computeViewportPos(
     p: *const kitty_storage.ImageStorage.Placement,
     image: *const Image,
     t: *Terminal,
-) struct { col: i32, row: i32, visible: bool } {
+) ViewportPos {
     // Virtual placements use unicode placeholders and don't have a
     // screen position of their own. Relative placements are anchored at
     // the root of their parent chain, offset by the accumulated chain
@@ -701,6 +704,16 @@ fn computeViewportPos(
     // Convert both the placement's pin and the viewport's top-left
     // corner to screen-absolute coordinates so we can subtract them
     // to get viewport-relative coordinates.
+    // Block mode finds the top from the first piece of the image it
+    // shows, using the same clipping geometry as the renderer.
+    const screen = t.screens.active;
+    if (screen.blockLayoutActive()) {
+        const row = blockpkg.imageTopRow(screen, pin.*, origin.row_offset, p.gridSize(image.*, t).rows) orelse
+            return .{ .col = 0, .row = 0, .visible = false };
+        const vp_row: i32 = @intCast(std.math.clamp(row, std.math.minInt(i32), std.math.maxInt(i32)));
+        return visibleAt(p, image, t, vp_row, @as(i32, pin.x) +| origin.col_offset);
+    }
+
     const pages = &t.screens.active.pages;
     const pin_screen = pages.pointFromPin(.screen, pin.*) orelse
         return .{ .col = 0, .row = 0, .visible = false };
@@ -717,6 +730,18 @@ fn computeViewportPos(
     const vp_col: i32 = @as(i32, @intCast(pin_screen.screen.x)) +|
         origin.col_offset;
 
+    return visibleAt(p, image, t, vp_row, vp_col);
+}
+
+/// The viewport position `vp_row`, `vp_col` of a placement, with whether
+/// it is visible. See `computeViewportPos`.
+fn visibleAt(
+    p: *const kitty_storage.ImageStorage.Placement,
+    image: *const Image,
+    t: *Terminal,
+    vp_row: i32,
+    vp_col: i32,
+) ViewportPos {
     // A placement is invisible if its bottom edge (row + height) is
     // above the viewport, or its top edge is at or below the viewport's
     // last row. The same applies horizontally: a pin's column is always
@@ -2324,4 +2349,240 @@ test "animation_tick null out returns invalid_value" {
     var graphics: KittyGraphics = undefined;
     try testing.expectEqual(Result.success, terminal_c.get(t, .kitty_graphics, @ptrCast(&graphics)));
     try testing.expectEqual(Result.invalid_value, animation_tick(graphics, 0, null));
+}
+
+test "placement_viewport_pos in block mode is where the block view shows it" {
+    if (comptime !build_options.kitty_graphics) return error.SkipZigTest;
+
+    var t: terminal_c.Terminal = null;
+    try testing.expectEqual(Result.success, terminal_c.new(&lib.alloc.test_allocator, &t, 80, 10));
+    defer terminal_c.free(t);
+    try testing.expectEqual(Result.success, terminal_c.resize(t, 80, 10, 10, 20));
+
+    // An image in an old block's output, then a newer block: block mode
+    // shows the newer block first, so the image is lower than printed.
+    const text = "\x1b]133;A\x07$ a\r\n\x1b]133;C\x07" ++
+        "\x1b_Ga=T,t=d,f=24,i=1,p=1,s=1,v=2,c=10,r=1;////////\x1b\\" ++
+        "\r\n\x1b]133;A\x07$ b\r\n\x1b]133;C\x07b0\r\n\x1b]133;A\x07$ ";
+    terminal_c.vt_write(t, text.ptr, text.len);
+    const zt = t.?.terminal;
+    try zt.setBlockMode(true);
+
+    var graphics: KittyGraphics = undefined;
+    try testing.expectEqual(Result.success, terminal_c.get(t, .kitty_graphics, @ptrCast(&graphics)));
+    const img = image_get_handle(graphics, 1);
+    var iter: PlacementIterator = null;
+    try testing.expectEqual(Result.success, placement_iterator_new(&lib.alloc.test_allocator, &iter));
+    defer placement_iterator_free(iter);
+    try testing.expectEqual(Result.success, get(graphics, .placement_iterator, @ptrCast(&iter)));
+    try testing.expect(placement_iterator_next(iter));
+
+    var col: i32 = undefined;
+    var row: i32 = undefined;
+    try testing.expectEqual(Result.success, placement_viewport_pos(iter, img, t, &col, &row));
+    const anchor = zt.screens.active.pages.pin(.{ .screen = .{ .y = 1 } }).?;
+    try testing.expectEqual(@as(i32, @intCast(zt.screens.active.viewportPoint(anchor).?.y)), row);
+    try testing.expect(row != 1);
+}
+
+test "placement_viewport_pos in block mode counts a partly shown image" {
+    if (comptime !build_options.kitty_graphics) return error.SkipZigTest;
+
+    var t: terminal_c.Terminal = null;
+    try testing.expectEqual(Result.success, terminal_c.new(&lib.alloc.test_allocator, &t, 20, 6));
+    defer terminal_c.free(t);
+    try testing.expectEqual(Result.success, terminal_c.resize(t, 20, 6, 10, 20));
+
+    // A four-row image in an old block between two long blocks, and a
+    // prompt. Scrolled so the image's first row is out of the window, the
+    // rest is shown: it is visible, its top one row above its first row
+    // shown.
+    var text: std.ArrayList(u8) = .empty;
+    defer text.deinit(testing.allocator);
+    try text.appendSlice(testing.allocator, "\x1b]133;A\x07$ z\r\n\x1b]133;C\x07");
+    for (0..12) |_| try text.appendSlice(testing.allocator, "z\r\n");
+    try text.appendSlice(testing.allocator, "\x1b]133;A\x07$ a\r\n\x1b]133;C\x07" ++
+        "\x1b_Ga=T,t=d,f=24,i=1,p=1,s=1,v=2,c=2,r=4,C=1;////////\x1b\\" ++
+        "\r\n\r\n\r\n\r\n\x1b]133;A\x07$ b\r\n\x1b]133;C\x07");
+    for (0..12) |_| try text.appendSlice(testing.allocator, "b\r\n");
+    try text.appendSlice(testing.allocator, "\x1b]133;A\x07$ ");
+    terminal_c.vt_write(t, text.items.ptr, text.items.len);
+    const zt = t.?.terminal;
+    try zt.setBlockMode(true);
+    const s = zt.screens.active;
+    // Scroll down one row at a time until the anchor row has left the
+    // window and the row after it is shown.
+    const anchor = s.pages.pin(.{ .screen = .{ .y = 14 } }).?;
+    const second = for (0..40) |_| {
+        s.scroll(.{ .delta_row = 1 });
+        if (s.viewportPoint(anchor) != null) continue;
+        if (s.viewportPoint(anchor.down(1).?)) |vp| break vp;
+    } else return error.TestUnexpectedResult;
+
+    var graphics: KittyGraphics = undefined;
+    try testing.expectEqual(Result.success, terminal_c.get(t, .kitty_graphics, @ptrCast(&graphics)));
+    const img = image_get_handle(graphics, 1);
+    var iter: PlacementIterator = null;
+    try testing.expectEqual(Result.success, placement_iterator_new(&lib.alloc.test_allocator, &iter));
+    defer placement_iterator_free(iter);
+    try testing.expectEqual(Result.success, get(graphics, .placement_iterator, @ptrCast(&iter)));
+    try testing.expect(placement_iterator_next(iter));
+    var col: i32 = undefined;
+    var row: i32 = undefined;
+    try testing.expectEqual(Result.success, placement_viewport_pos(iter, img, t, &col, &row));
+    try testing.expectEqual(@as(i32, @intCast(second.y)) - 1, row);
+}
+
+test "placement_viewport_pos in block mode takes any relative offset" {
+    if (comptime !build_options.kitty_graphics) return error.SkipZigTest;
+
+    // A relative placement's offsets come from the program's output. Each
+    // extreme, in block mode and off, gives an answer (not visible this far
+    // off) instead of overflowing.
+    const offsets = [_]i32{ std.math.minInt(i32), std.math.minInt(i32) + 1, -1, 0, 1, std.math.maxInt(i32) };
+    for ([_]bool{ true, false }) |on| for (offsets) |v| for (offsets) |h| {
+        var t: terminal_c.Terminal = null;
+        try testing.expectEqual(Result.success, terminal_c.new(&lib.alloc.test_allocator, &t, 20, 6));
+        defer terminal_c.free(t);
+        try testing.expectEqual(Result.success, terminal_c.resize(t, 20, 6, 10, 20));
+        var buf: [256]u8 = undefined;
+        const text = try std.fmt.bufPrint(&buf, "\x1b]133;A\x07$ a\r\n\x1b]133;C\x07" ++
+            "\x1b_Ga=T,t=d,f=24,i=1,p=1,s=1,v=1,c=1,r=1;////\x1b\\" ++
+            "\x1b_Ga=p,i=1,p=2,P=1,Q=1,V={d},H={d}\x1b\\" ++
+            "\r\n\x1b]133;A\x07$ ", .{ v, h });
+        terminal_c.vt_write(t, text.ptr, text.len);
+        try t.?.terminal.setBlockMode(on);
+
+        var graphics: KittyGraphics = undefined;
+        try testing.expectEqual(Result.success, terminal_c.get(t, .kitty_graphics, @ptrCast(&graphics)));
+        const img = image_get_handle(graphics, 1);
+        var iter: PlacementIterator = null;
+        try testing.expectEqual(Result.success, placement_iterator_new(&lib.alloc.test_allocator, &iter));
+        defer placement_iterator_free(iter);
+        try testing.expectEqual(Result.success, get(graphics, .placement_iterator, @ptrCast(&iter)));
+        var n: usize = 0;
+        while (placement_iterator_next(iter) and n < 4) : (n += 1) {
+            var col: i32 = undefined;
+            var row: i32 = undefined;
+            _ = placement_viewport_pos(iter, img, t, &col, &row);
+        }
+        try testing.expectEqual(@as(usize, 2), n);
+    };
+}
+
+test "placement_viewport_pos in block mode reads one layout for a tall image off screen" {
+    if (comptime !build_options.kitty_graphics) return error.SkipZigTest;
+    var t: terminal_c.Terminal = null;
+    try testing.expectEqual(Result.success, terminal_c.new(&lib.alloc.test_allocator, &t, 20, 10));
+    defer terminal_c.free(t);
+    try testing.expectEqual(Result.success, terminal_c.resize(t, 20, 10, 10, 20));
+    var text: std.ArrayList(u8) = .empty;
+    defer text.deinit(testing.allocator);
+    try text.appendSlice(testing.allocator, "\x1b]133;A\x07$ a\r\n\x1b]133;C\x07" ++
+        "\x1b_Ga=T,t=d,f=24,i=1,p=1,s=1,v=1,c=1,r=2000,C=1;////\x1b\\");
+    for (0..3000) |_| try text.appendSlice(testing.allocator, "x\r\n");
+    try text.appendSlice(testing.allocator, "\x1b]133;A\x07$ b\r\n\x1b]133;C\x07");
+    for (0..50) |_| try text.appendSlice(testing.allocator, "b\r\n");
+    try text.appendSlice(testing.allocator, "\x1b]133;A\x07$ ");
+    terminal_c.vt_write(t, text.items.ptr, text.items.len);
+    const zt = t.?.terminal;
+    var graphics: KittyGraphics = undefined;
+    try testing.expectEqual(Result.success, terminal_c.get(t, .kitty_graphics, @ptrCast(&graphics)));
+    const img = image_get_handle(graphics, 1);
+    for ([_]bool{ false, true }) |on| {
+        try zt.setBlockMode(on);
+        var iter: PlacementIterator = null;
+        try testing.expectEqual(Result.success, placement_iterator_new(&lib.alloc.test_allocator, &iter));
+        defer placement_iterator_free(iter);
+        try testing.expectEqual(Result.success, get(graphics, .placement_iterator, @ptrCast(&iter)));
+        try testing.expect(placement_iterator_next(iter));
+        var col: i32 = undefined;
+        var row: i32 = undefined;
+        const before = blockpkg.test_layouts;
+        _ = placement_viewport_pos(iter, img, t, &col, &row);
+        if (on) try testing.expectEqual(@as(usize, 1), blockpkg.test_layouts - before);
+    }
+}
+
+test "placement_viewport_pos in block mode places offset images as the classic view does" {
+    if (comptime !build_options.kitty_graphics) return error.SkipZigTest;
+    // Only the current block is on screen, from the window's top in both
+    // views: every placement, also those offset from their parent above or
+    // below it, is at the same row.
+    for ([_]i32{ -2, -1, 1, 3 }) |v| {
+        var t: terminal_c.Terminal = null;
+        try testing.expectEqual(Result.success, terminal_c.new(&lib.alloc.test_allocator, &t, 20, 12));
+        defer terminal_c.free(t);
+        try testing.expectEqual(Result.success, terminal_c.resize(t, 20, 12, 10, 20));
+        var buf: [512]u8 = undefined;
+        const text = try std.fmt.bufPrint(&buf, "\x1b]133;A\x07$ a\r\n\x1b]133;C\x07x\r\nx\r\nx\r\n" ++
+            "\x1b_Ga=T,t=d,f=24,i=1,p=1,s=1,v=1,c=1,r=1,C=1;////\x1b\\" ++
+            "\x1b_Ga=p,i=1,p=2,P=1,Q=1,V={d},H=0\x1b\\" ++
+            "x\r\nx\r\nx\r\nx\r\nx\r\n", .{v});
+        terminal_c.vt_write(t, text.ptr, text.len);
+        const zt = t.?.terminal;
+        var graphics: KittyGraphics = undefined;
+        try testing.expectEqual(Result.success, terminal_c.get(t, .kitty_graphics, @ptrCast(&graphics)));
+        const img = image_get_handle(graphics, 1);
+        var rows: [2][2]i32 = undefined;
+        for ([_]bool{ false, true }, 0..) |on, i| {
+            try zt.setBlockMode(on);
+            var iter: PlacementIterator = null;
+            try testing.expectEqual(Result.success, placement_iterator_new(&lib.alloc.test_allocator, &iter));
+            defer placement_iterator_free(iter);
+            try testing.expectEqual(Result.success, get(graphics, .placement_iterator, @ptrCast(&iter)));
+            var n: usize = 0;
+            while (placement_iterator_next(iter)) : (n += 1) {
+                var col: i32 = undefined;
+                var row: i32 = undefined;
+                try testing.expectEqual(Result.success, placement_viewport_pos(iter, img, t, &col, &row));
+                rows[i][n] = row;
+            }
+            try testing.expectEqual(@as(usize, 2), n);
+        }
+        try testing.expectEqual(rows[0], rows[1]);
+    }
+}
+
+test "placement_viewport_pos in block mode cuts an image at its block's end" {
+    if (comptime !build_options.kitty_graphics) return error.SkipZigTest;
+    // A six-row image in a block of two rows: its other rows would be the
+    // next block's. With only that next block in the window, the image
+    // isn't shown.
+    var t: terminal_c.Terminal = null;
+    try testing.expectEqual(Result.success, terminal_c.new(&lib.alloc.test_allocator, &t, 20, 6));
+    defer terminal_c.free(t);
+    try testing.expectEqual(Result.success, terminal_c.resize(t, 20, 6, 10, 20));
+    var text: std.ArrayList(u8) = .empty;
+    defer text.deinit(testing.allocator);
+    try text.appendSlice(testing.allocator, "\x1b]133;A\x07$ a\r\n\x1b]133;C\x07" ++
+        "\x1b_Ga=T,t=d,f=24,i=1,p=1,s=1,v=1,c=1,r=6,C=1;////\x1b\\" ++
+        "\r\n\x1b]133;A\x07$ b\r\n\x1b]133;C\x07");
+    for (0..20) |_| try text.appendSlice(testing.allocator, "b\r\n");
+    try text.appendSlice(testing.allocator, "\x1b]133;A\x07$ ");
+    terminal_c.vt_write(t, text.items.ptr, text.items.len);
+    const zt = t.?.terminal;
+    try zt.setBlockMode(true);
+    const s = zt.screens.active;
+    // Scroll until the first rows of block b (rows 2-5, under the image's
+    // rows) are shown and block a isn't.
+    const b_first = s.pages.pin(.{ .screen = .{ .y = 2 } }).?;
+    const a_first = s.pages.pin(.{ .screen = .{ .y = 0 } }).?;
+    for (0..60) |_| {
+        if (s.viewportPoint(b_first) != null and s.viewportPoint(a_first) == null and
+            s.viewportPoint(a_first.down(1).?) == null) break;
+        s.scroll(.{ .delta_row = 1 });
+    } else return error.TestUnexpectedResult;
+
+    var graphics: KittyGraphics = undefined;
+    try testing.expectEqual(Result.success, terminal_c.get(t, .kitty_graphics, @ptrCast(&graphics)));
+    const img = image_get_handle(graphics, 1);
+    var iter: PlacementIterator = null;
+    try testing.expectEqual(Result.success, placement_iterator_new(&lib.alloc.test_allocator, &iter));
+    defer placement_iterator_free(iter);
+    try testing.expectEqual(Result.success, get(graphics, .placement_iterator, @ptrCast(&iter)));
+    try testing.expect(placement_iterator_next(iter));
+    var col: i32 = undefined;
+    var row: i32 = undefined;
+    try testing.expectEqual(Result.no_value, placement_viewport_pos(iter, img, t, &col, &row));
 }

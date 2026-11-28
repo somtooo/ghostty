@@ -245,7 +245,7 @@ const PixelPoint = struct {
 
 /// Returns true if the surface-space pixel position is outside the
 /// visible viewport bounds (negative or beyond screen dimensions).
-fn posOutOfViewport(pos: Event.Pos, size: renderer_size.Size) bool {
+pub fn posOutOfViewport(pos: Event.Pos, size: renderer_size.Size) bool {
     const max_x: f32 = @floatFromInt(size.screen.width);
     const max_y: f32 = @floatFromInt(size.screen.height);
     return pos.x < 0 or pos.y < 0 or pos.x > max_x or pos.y > max_y;

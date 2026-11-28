@@ -16,6 +16,8 @@ pub const Message = union(enum) {
     /// in the future.
     pub const WriteReq = MessageData(u8, 38);
 
+    pub const ScrollPage = terminal.Terminal.ScrollPage;
+
     /// Request a color scheme report is sent to the PTY.
     color_scheme_report: struct {
         /// Force write the current color scheme
@@ -61,6 +63,9 @@ pub const Message = union(enum) {
 
     /// Scroll the viewport
     scroll_viewport: terminal.Terminal.ScrollViewport,
+
+    /// Scroll by a fraction of a page (see Termio.scrollPage).
+    scroll_page: ScrollPage,
 
     /// Selection scrolling. If this is set to true then the termio
     /// thread starts a timer that will trigger a `selection_scroll_tick`

@@ -1443,7 +1443,7 @@ pub fn Renderer(comptime GraphicsAPI: type) type {
                     self.last_bottom_y = br.y;
 
                     // Scroll
-                    state.terminal.scrollViewport(.bottom);
+                    state.terminal.scrollToActive();
                 }
 
                 // Advance any running Kitty graphics animations to the
@@ -1497,7 +1497,7 @@ pub fn Renderer(comptime GraphicsAPI: type) type {
                 // naturally limits the number of calls to this method (it
                 // can be expensive) and also makes it so we don't need another
                 // cross-thread mailbox message within the IO path.
-                const scrollbar = state.terminal.screens.active.pages.scrollbar();
+                const scrollbar = self.terminal_state.scrollbar(state.terminal.screens.active);
 
                 // Get our preedit state
                 const preedit: ?renderer.State.Preedit = preedit: {

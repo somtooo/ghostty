@@ -21,7 +21,7 @@
 //! 3. Replace the PageList node's resident state with this value.
 //! 4. To restore, recommit the retained range and call `restore`.
 //! 5. After committing the resident state, call `deinit` to free the encoded
-//!    bytes.
+//!    bytes and prompt offsets.
 //!
 //! If decommit is unavailable or fails, the caller should deinitialize the
 //! compressed candidate and leave the source page resident. This type does not
@@ -37,6 +37,7 @@ const std = @import("std");
 const assert = std.debug.assert;
 const Allocator = std.mem.Allocator;
 const TerminalPage = @import("../page.zig").Page;
+const Row = @import("../page.zig").Row;
 const lz4 = @import("lz4.zig");
 
 /// Complete page metadata together with the retained resident mapping.
@@ -49,7 +50,11 @@ page: TerminalPage,
 /// Exact raw LZ4 block for `page.memory`.
 encoded: []u8,
 
-/// Allocator which owns `encoded`.
+/// Sorted prompt-row offsets. These remain resident so display boundary
+/// queries do not decode a page just to locate a prompt.
+prompt_rows: []@import("../size.zig").CellCountInt,
+
+/// Allocator which owns `encoded` and `prompt_rows`.
 ///
 /// The allocator's backing state must outlive this compressed page. Storing
 /// the allocator here lets a PageList node restore and discard its compressed
@@ -60,7 +65,7 @@ alloc: Allocator,
 /// representation for `raw_len` bytes.
 ///
 /// This is deliberately smaller than the general LZ4 compression bound. The
-/// compressed representation includes an additional slice compared to a
+/// compressed representation includes additional slices compared to a
 /// resident terminal page, so an encoded block which fills more than this
 /// buffer cannot reduce resident memory. Limiting the output here lets a
 /// PageList borrow a standard page-pool item as scratch instead of retaining a
@@ -86,8 +91,8 @@ pub fn requiredScratch(raw_len: usize) lz4.CompressError!usize {
 /// `source` is not modified and continues to own its backing allocation. The
 /// scratch buffer must be at least `requiredScratch(source.memory.len)` bytes.
 /// It must not overlap the source memory. On success, the returned value aliases
-/// the source's resident mapping and owns only its exact-sized `encoded`
-/// allocation. The allocator and its backing state must remain valid until
+/// the source's resident mapping and owns its exact-sized encoded and prompt
+/// offset allocations. The allocator and its backing state must remain valid until
 /// `deinit` is called.
 ///
 /// Returns null if retaining the compressed representation would not use less
@@ -127,25 +132,42 @@ pub fn init(
         error.InputTooLarge => return err,
     };
 
-    // requiredScratch already accounts for the representation structs. The
-    // retained virtual range contributes no resident bytes after PageList
-    // decommits it.
-    assert(@sizeOf(Page) + encoded_len <
-        @sizeOf(TerminalPage) + source.memory.len);
+    const rows = source.rows.ptr(source.memory)[0..source.size.rows];
+    var count: usize = 0;
+    var i: usize = 0;
+    while (rows.len - i >= Row.prompt_group) : (i += Row.prompt_group) {
+        count += @popCount(Row.promptBits(rows[i..][0..Row.prompt_group]));
+    }
+    for (rows[i..]) |row| count += @intFromBool(row.semantic_prompt == .prompt);
+    const PromptRow = @import("../size.zig").CellCountInt;
+    // Include retained metadata in the savings decision, not just codec bytes.
+    if (@sizeOf(Page) + encoded_len + count * @sizeOf(PromptRow) >=
+        @sizeOf(TerminalPage) + source.memory.len) return null;
+    const encoded = try alloc.dupe(u8, scratch[0..encoded_len]);
+    errdefer alloc.free(encoded);
+    const prompts = try alloc.alloc(PromptRow, count);
+    var next: usize = 0;
+    for (prompts) |*p| {
+        const found = next + Row.firstPrompt(rows[next..]).?;
+        p.* = @intCast(found);
+        next = found + 1;
+    }
 
     return .{
         .page = source.*,
-        .encoded = try alloc.dupe(u8, scratch[0..encoded_len]),
+        .encoded = encoded,
+        .prompt_rows = prompts,
         .alloc = alloc,
     };
 }
 
-/// Free the encoded block.
+/// Free the encoded block and retained prompt offsets.
 ///
 /// This intentionally does not free `page.memory`. The PageList node which
 /// supplied the source page continues to own that pool or heap allocation.
 pub fn deinit(self: *Page) void {
     self.alloc.free(self.encoded);
+    self.alloc.free(self.prompt_rows);
     self.* = undefined;
 }
 
@@ -181,6 +203,26 @@ pub fn cloneBuf(
     result.memory = memory[0..self.page.memory.len];
     _ = try lz4.decompress(self.encoded, result.memory);
     return result;
+}
+
+test "compressed Page prompt metadata and encoded bytes survive allocation failures" {
+    const Case = struct {
+        fn run(alloc: Allocator) !void {
+            var resident = try TerminalPage.init(.{ .cols = 12, .rows = 9 });
+            defer resident.deinit();
+            for ([_]usize{ 0, 4, 8 }) |y| resident.getRow(y).semantic_prompt = .prompt;
+            const scratch = try std.testing.allocator.alloc(u8, try lz4.compressBound(resident.memory.len));
+            defer std.testing.allocator.free(scratch);
+            var table: lz4.HashTable = undefined;
+            var compressed = (try Page.init(alloc, &resident, scratch, &table)).?;
+            defer compressed.deinit();
+            try std.testing.expectEqualSlices(@import("../size.zig").CellCountInt, &.{ 0, 4, 8 }, compressed.prompt_rows);
+            // Metadata does not alter the codec stream.
+            const len = try lz4.compress(resident.memory, scratch, &table);
+            try std.testing.expectEqualSlices(u8, scratch[0..len], compressed.encoded);
+        }
+    };
+    try std.testing.checkAllAllocationFailures(std.testing.allocator, Case.run, .{});
 }
 
 test "compressed Page retained mapping round trip" {

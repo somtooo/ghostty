@@ -243,6 +243,11 @@ const Mouse = struct {
     /// The last x/y sent for mouse reports.
     event_point: ?terminal.point.Coordinate = null,
 
+    /// The buttons whose press was reported to the program and whose
+    /// release wasn't yet. Block mode reports a release or a drag only for
+    /// these (see `SurfaceMouse.BlockReport`).
+    reported_pressed: SurfaceMouse.BlockReport.Buttons = .empty,
+
     /// The pressure stage for the mouse. This should always be none if
     /// the mouse is not pressed.
     pressure_stage: input.MousePressureStage = .none,
@@ -1262,7 +1267,7 @@ fn selectionScrollTick(self: *Surface) !void {
     defer self.renderer_state.mutex.unlock(global.io());
     const t: *terminal.Terminal = self.renderer_state.terminal;
 
-    const selection = self.mouse.selection_gesture.autoscrollTick(t, .{
+    const drag = self.mouse.selection_gesture.autoscrollDrag(t, .{
         .viewport = pos_vp,
         .xpos = pos.x,
         .ypos = pos.y,
@@ -1289,8 +1294,9 @@ fn selectionScrollTick(self: *Surface) !void {
     if (self.mouse.selection_gesture.left_click_count == 0) return;
 
     // We modified our viewport and selection so we need to queue
-    // a render.
-    try self.setSelection(selection);
+    // a render. In block mode a drag across blocks makes no selection
+    // (see `terminal.block.dragSelection`).
+    try self.setDragSelection(drag);
     try self.queueRender();
 }
 
@@ -1672,12 +1678,11 @@ fn mouseRefreshLinks(
         const left_idx = @backingInt(input.MouseButton.left);
         if (self.mouse.click_state[left_idx] == .press) click: {
             const pin = self.mouse.activeLeftClickPin(&self.io.terminal.screens) orelse break :click;
-            const click_pt = self.io.terminal.screens.active.pages.pointFromPin(
-                .viewport,
+            const click_pt = self.io.terminal.screens.active.viewportPoint(
                 pin.*,
             ) orelse break :click;
 
-            if (!click_pt.coord().eql(pos_vp)) {
+            if (!click_pt.eql(pos_vp)) {
                 log.debug("mouse moved while left click held, ignoring link hover", .{});
                 break :link .{ null, false };
             }
@@ -2055,6 +2060,16 @@ pub fn dumpTextLocked(
 
     // Calculate our viewport info if we can.
     const vp: ?Text.Viewport = viewport: {
+        // Block mode lays out rows differently: from the first to the
+        // last of the selection's cells on screen, in display order.
+        if (self.io.terminal.screens.active.blockLayoutActive()) {
+            const tl, const br = terminal.block.shownSelection(
+                self.io.terminal.screens.active,
+                sel,
+            ) orelse break :viewport null;
+            break :viewport self.textViewport(tl, br);
+        }
+
         // If our bottom right pin is before the viewport, then we can't
         // possibly have this text be within the viewport.
         const vp_tl_pin = self.io.terminal.screens.active.pages.getTopLeft(.viewport);
@@ -2106,55 +2121,63 @@ pub fn dumpTextLocked(
             ).?;
         };
 
-        const tl_coord = tl_pt.coord();
-        const br_coord = br_pt.coord();
-
-        // Our sizes are all scaled so we need to send the unscaled values back.
-        const content_scale = self.rt_surface.getContentScale() catch .{ .x = 1, .y = 1 };
-        const x: f64 = x: {
-            // Simple x * cell width gives the left
-            var x: f64 = @floatFromInt(tl_coord.x * self.size.cell.width);
-
-            // Add padding
-            x += @floatFromInt(self.size.padding.left);
-
-            // Scale
-            x /= content_scale.x;
-
-            break :x x;
-        };
-        const y: f64 = y: {
-            // Simple y * cell height gives the top
-            var y: f64 = @floatFromInt(tl_coord.y * self.size.cell.height);
-
-            // We want the text baseline
-            y += @floatFromInt(self.size.cell.height);
-            y -= @floatFromInt(self.font_metrics.cell_baseline);
-
-            // Add padding
-            y += @floatFromInt(self.size.padding.top);
-
-            // Scale
-            y /= content_scale.y;
-
-            break :y y;
-        };
-
-        // Utilize viewport sizing to convert to offsets
-        const start = tl_coord.y * self.io.terminal.screens.active.pages.cols + tl_coord.x;
-        const end = br_coord.y * self.io.terminal.screens.active.pages.cols + br_coord.x;
-
-        break :viewport .{
-            .tl_px_x = x,
-            .tl_px_y = y,
-            .offset_start = start,
-            .offset_len = end - start,
-        };
+        break :viewport self.textViewport(tl_pt.coord(), br_pt.coord());
     };
 
     return .{
         .text = text,
         .viewport = vp,
+    };
+}
+
+/// The `Text.Viewport` of text from viewport cell `tl_coord` to cell
+/// `br_coord`, which isn't before it: where the first cell's text baseline
+/// is, and the cells' offsets in the viewport read as one array of cells.
+pub fn textViewport(
+    self: *Surface,
+    tl_coord: terminal.point.Coordinate,
+    br_coord: terminal.point.Coordinate,
+) Text.Viewport {
+    // Our sizes are all scaled so we need to send the unscaled values back.
+    const content_scale = self.rt_surface.getContentScale() catch .{ .x = 1, .y = 1 };
+    const x: f64 = x: {
+        // Simple x * cell width gives the left
+        var x: f64 = @floatFromInt(tl_coord.x * self.size.cell.width);
+
+        // Add padding
+        x += @floatFromInt(self.size.padding.left);
+
+        // Scale
+        x /= content_scale.x;
+
+        break :x x;
+    };
+    const y: f64 = y: {
+        // Simple y * cell height gives the top
+        var y: f64 = @floatFromInt(tl_coord.y * self.size.cell.height);
+
+        // We want the text baseline
+        y += @floatFromInt(self.size.cell.height);
+        y -= @floatFromInt(self.font_metrics.cell_baseline);
+
+        // Add padding
+        y += @floatFromInt(self.size.padding.top);
+
+        // Scale
+        y /= content_scale.y;
+
+        break :y y;
+    };
+
+    // Utilize viewport sizing to convert to offsets
+    const start = tl_coord.y * self.io.terminal.screens.active.pages.cols + tl_coord.x;
+    const end = br_coord.y * self.io.terminal.screens.active.pages.cols + br_coord.x;
+
+    return .{
+        .tl_px_x = x,
+        .tl_px_y = y,
+        .offset_start = start,
+        .offset_len = end - start,
     };
 }
 
@@ -2225,6 +2248,14 @@ pub fn imePointScaled(self: *const Surface, scale: apprt.ContentScale) apprt.IME
     self.renderer_state.mutex.lockUncancelable(global.io());
     const cursor = self.renderer_state.terminal.screens.active.cursor;
     const preedit_width: usize = if (self.renderer_state.preedit) |preedit| preedit.width() else 0;
+
+    // In block mode the layout decides the cursor's row on screen.
+    const cursor_y: usize = y: {
+        const screen = self.renderer_state.terminal.screens.active;
+        if (!screen.blockLayoutActive()) break :y cursor.y;
+        const pt = screen.viewportPoint(cursor.page_pin.*) orelse break :y cursor.y;
+        break :y pt.y;
+    };
     self.renderer_state.mutex.unlock(global.io());
 
     // TODO: need to handle when scrolling and the cursor is not
@@ -2247,7 +2278,7 @@ pub fn imePointScaled(self: *const Surface, scale: apprt.ContentScale) apprt.IME
 
     const y: f64 = y: {
         // Simple y * cell height gives the top-left corner, then add padding offset
-        var y: f64 = @floatFromInt(cursor.y * self.size.cell.height + self.size.padding.top);
+        var y: f64 = @floatFromInt(cursor_y * self.size.cell.height + self.size.padding.top);
 
         // We want the bottom
         y += @floatFromInt(self.size.cell.height);
@@ -2451,17 +2482,25 @@ fn copySelectionToClipboards(
 ///
 /// This must be called with the renderer mutex held.
 fn setSelection(self: *Surface, sel_: ?terminal.Selection) !void {
+    try self.setDragSelection(.{ .selection = sel_ });
+}
+
+/// Apply the selection, notify the app, and redraw its visible changes.
+fn setDragSelection(self: *Surface, drag: terminal.block.Drag) !void {
     // Compute the transition before `select` below, which untracks (frees)
     // the previous selection's tracked pins; reading them after would be a
     // use-after-free.
-    const prev_ = self.io.terminal.screens.active.selection;
+    const screen = self.io.terminal.screens.active;
+    const redraw_drag = screen.block.dragging or drag == .across;
+    const prev_ = screen.selection;
+    const sel_ = drag.persistentSelection();
     const changed = changed: {
         const prev = prev_ orelse break :changed sel_ != null;
         const sel = sel_ orelse break :changed true;
         break :changed !sel.eql(prev);
     };
 
-    try self.io.terminal.screens.active.select(sel_);
+    try screen.selectDrag(drag);
 
     if (changed) {
         _ = self.rt_app.performAction(
@@ -2472,6 +2511,9 @@ fn setSelection(self: *Surface, sel_: ?terminal.Selection) !void {
             log.warn("apprt failed selection_changed notification err={}", .{err});
         };
     }
+    // A dropped mouse report doesn't wake the renderer through PTY output.
+    // Selection changes own their redraw instead of relying on that wakeup.
+    if (changed or redraw_drag) try self.queueRender();
 }
 
 /// Set a selection and, per `copy_on_select`, copy it to the clipboard.
@@ -2976,7 +3018,7 @@ pub fn keyCallback(
             try self.setSelection(null);
         }
 
-        if (self.config.scroll_to_bottom.keystroke) self.io.terminal.scrollViewport(.bottom);
+        if (self.config.scroll_to_bottom.keystroke) self.io.terminal.scrollToActive();
 
         try self.queueRender();
     }
@@ -3684,13 +3726,6 @@ pub fn scrollCallback(
         self.renderer_state.mutex.lockUncancelable(global.io());
         defer self.renderer_state.mutex.unlock(global.io());
 
-        // If we have an active mouse reporting mode, clear the selection.
-        // The selection can occur if the user uses the shift mod key to
-        // override mouse grabbing from the window.
-        if (self.isMouseReporting()) {
-            try self.setSelection(null);
-        }
-
         // If we're in alternate screen with alternate scroll enabled, then
         // we convert to cursor keys. This only happens if we're:
         // (1) alt screen (2) no explicit mouse reporting and (3) alt
@@ -3731,25 +3766,36 @@ pub fn scrollCallback(
 
         // If we're scrolling up or down, then send a mouse event.
         if (self.isMouseReporting()) {
-            for (0..@abs(y.delta)) |_| {
+            const blocks = self.io.terminal.screens.active.blockLayoutActive();
+            if (!blocks) try self.setSelection(null);
+
+            var report: SurfaceMouse.BlockReport.Result = .unowned;
+            if (x.delta != 0 or y.delta != 0) {
                 const pos = try self.rt_surface.getCursorPos();
-                self.mouseReport(switch (y.direction()) {
-                    .up_right => .four,
-                    .down_left => .five,
-                }, .press, self.mouse.mods, pos);
+                for (0..@abs(y.delta)) |_| {
+                    const result = self.mouseReport(switch (y.direction()) {
+                        .up_right => .four,
+                        .down_left => .five,
+                    }, .press, self.mouse.mods, pos);
+                    if (@backingInt(result) > @backingInt(report)) report = result;
+                }
+                for (0..@abs(x.delta)) |_| {
+                    const result = self.mouseReport(switch (x.direction()) {
+                        .up_right => .six,
+                        .down_left => .seven,
+                    }, .press, self.mouse.mods, pos);
+                    if (@backingInt(result) > @backingInt(report)) report = result;
+                }
             }
 
-            for (0..@abs(x.delta)) |_| {
-                const pos = try self.rt_surface.getCursorPos();
-                self.mouseReport(switch (x.direction()) {
-                    .up_right => .six,
-                    .down_left => .seven,
-                }, .press, self.mouse.mods, pos);
+            // Selection clearing depends on actual bytes, while routing
+            // depends on ownership. Unsupported program events stay consumed.
+            if (!blocks) return;
+            if (report == .sent) {
+                try self.setSelection(null);
+                try self.queueRender();
             }
-
-            // If mouse reporting is on, we do not want to scroll the
-            // viewport.
-            return;
+            if (report != .unowned) return;
         }
 
         if (y.delta != 0) {
@@ -3815,11 +3861,11 @@ pub fn mouseReportingActive(self: *Surface) bool {
 
 fn mouseReport(
     self: *Surface,
-    button: ?input.MouseButton,
+    button_: ?input.MouseButton,
     action: input.MouseAction,
     mods: input.Mods,
     pos: apprt.CursorPos,
-) void {
+) SurfaceMouse.BlockReport.Result {
     // Mouse reporting must be enabled by both config and terminal state
     assert(self.config.mouse_reporting);
     assert(self.io.terminal.flags.mouse_event != .none);
@@ -3848,6 +3894,33 @@ fn mouseReport(
         break :opts opts;
     };
 
+    // In block mode the rows on screen aren't the rows the program sees:
+    // report the program's cell, if any (see `SurfaceMouse.BlockReport.cell`).
+    // A pointer outside the surface is over none of them.
+    var button = button_;
+    const report_pos: apprt.CursorPos = pos: {
+        const screen = self.io.terminal.screens.active;
+        if (!screen.blockLayoutActive()) break :pos pos;
+        if (self.size.cell.width == 0 or self.size.cell.height == 0) return .consumed;
+        if (action == .motion) {
+            button = SurfaceMouse.BlockReport.motionButton(
+                self.mouse.reported_pressed,
+                &self.mouse.click_state,
+            );
+        }
+        const vp = self.posToViewport(pos.x, pos.y);
+        const outside = input.mouse_encode.posOutOfViewport(.{ .x = pos.x, .y = pos.y }, self.size);
+        const target = SurfaceMouse.BlockReport.cell(
+            self.mouse.reported_pressed,
+            encoding_opts.any_button_pressed,
+            button,
+            action,
+            if (outside) null else terminal.block.programPoint(screen, vp),
+            self.mouse.event_point,
+        ) orelse return .unowned;
+        break :pos SurfaceMouse.BlockReport.position(self.size, pos, vp, target);
+    };
+
     var data: termio.Message.WriteReq.Small.Array = undefined;
     var writer: std.Io.Writer = .fixed(&data);
     input.mouse_encode.encode(&writer, .{
@@ -3855,8 +3928,8 @@ fn mouseReport(
         .action = action,
         .mods = mods,
         .pos = .{
-            .x = pos.x,
-            .y = pos.y,
+            .x = report_pos.x,
+            .y = report_pos.y,
         },
     }, encoding_opts) catch |err| switch (err) {
         error.WriteFailed => {
@@ -3865,16 +3938,18 @@ fn mouseReport(
             // does, let's log it and return. No need to crash upstreams.
             // In the future we may want to fall back to allocation.
             log.warn("failed to encode mouse event err={}", .{err});
-            return;
+            return .consumed;
         },
     };
     const written = writer.buffered();
-    if (written.len == 0) return;
+    if (written.len == 0) return .consumed;
+    SurfaceMouse.BlockReport.track(&self.mouse.reported_pressed, button, action);
 
     self.queueIo(.{ .write_small = .{
         .data = data,
         .len = @intCast(written.len),
     } }, .locked);
+    return .sent;
 }
 
 /// Returns true if the shift modifier is allowed to be captured by modifier
@@ -3938,6 +4013,10 @@ pub fn mouseButtonCallback(
     // Always record our latest mouse state
     self.mouse.click_state[@intCast(@backingInt(button))] = action;
 
+    // A release that isn't reported (mouse reporting was turned off while
+    // the button was held) still ends the press. After any report below.
+    defer if (action == .release) self.mouse.reported_pressed.remove(button);
+
     // Always show the mouse again if it is hidden
     if (self.mouse.hidden) self.showMouse();
 
@@ -3949,6 +4028,16 @@ pub fn mouseButtonCallback(
     // locking/unlocking but clicking isn't that frequent enough to be a
     // bottleneck.
     const shift_capture = self.mouseShiftCapture(true);
+
+    // In block mode a drag across blocks, which makes no selection, ends
+    // with its button, and its highlight goes away. A press ends one too,
+    // in case its release never arrived. Only the primary screen has block
+    // mode, and the drag may end while another screen shows.
+    if (button == .left and action == .press) {
+        self.renderer_state.mutex.lockUncancelable(global.io());
+        defer self.renderer_state.mutex.unlock(global.io());
+        if (self.io.terminal.screens.get(.primary).?.block.endDrag()) try self.queueRender();
+    }
 
     // Shift-click continues the previous mouse state if we have a selection.
     // cursorPosCallback will also do a mouse report so we don't need to do any
@@ -3995,20 +4084,35 @@ pub fn mouseButtonCallback(
             break :pos null;
         };
 
-        // If we can't map the release position to a cell, pass null so the
-        // gesture can conservatively treat the release as having moved away
-        // from the pressed cell.
-        const release_pin: ?terminal.Pin = if (release_pos) |pos| pin: {
-            const release_vp = self.posToViewport(pos.x, pos.y);
-            break :pin self.io.terminal.screens.active.pages.pin(.{ .viewport = .{
-                .x = release_vp.x,
-                .y = release_vp.y,
-            } });
-        } else null;
-        self.mouse.selection_gesture.release(
-            self.renderer_state.terminal,
-            .{ .pin = release_pin },
-        );
+        if (release_pos) |pos| {
+            if (self.mouse.selection_gesture.finishAtViewport(
+                self.renderer_state.terminal,
+                .{
+                    .viewport = self.posToViewport(pos.x, pos.y),
+                    .xpos = pos.x,
+                    .ypos = pos.y,
+                    .rectangle = SurfaceMouse.isRectangleSelectState(self.mouse.mods),
+                    .word_boundary_codepoints = self.config.selection_word_chars,
+                    .geometry = .{
+                        .columns = @intCast(self.size.grid().columns),
+                        .cell_width = self.size.cell.width,
+                        .padding_left = self.size.padding.left,
+                        .screen_height = self.size.screen.height,
+                    },
+                },
+            )) |result| {
+                try self.setDragSelection(result);
+                try self.queueRender();
+            }
+        } else {
+            self.mouse.selection_gesture.release(
+                self.renderer_state.terminal,
+                .{ .pin = null },
+            );
+        }
+        // A primary-screen gesture must also end if its release arrives
+        // while the alternate screen is active or reading the pointer failed.
+        if (self.io.terminal.screens.get(.primary).?.block.endDrag()) try self.queueRender();
 
         // Stop selection scrolling when releasing the left mouse button
         // but only when selection scrolling is active.
@@ -4083,7 +4187,7 @@ pub fn mouseButtonCallback(
                 .release => .release,
             };
 
-            self.mouseReport(
+            _ = self.mouseReport(
                 button,
                 report_action,
                 self.mouse.mods,
@@ -4107,12 +4211,22 @@ pub fn mouseButtonCallback(
         const pos = try self.rt_surface.getCursorPos();
         const pin = pin: {
             const pt_viewport = self.posToViewport(pos.x, pos.y);
-            const pin = screen.pages.pin(.{
-                .viewport = .{
-                    .x = pt_viewport.x,
-                    .y = pt_viewport.y,
-                },
+            const pin = screen.pinAtViewport(.{
+                .x = pt_viewport.x,
+                .y = pt_viewport.y,
             }) orelse {
+                // In block mode rules and empty rows aren't text. A press
+                // there is a click on empty space: it clears the selection
+                // and starts no gesture, so it can't select anything.
+                if (screen.blockLayoutActive()) {
+                    self.mouse.selection_gesture.reset(t);
+                    if (screen.selection != null) {
+                        try self.setSelection(null);
+                        try self.queueRender();
+                    }
+                    break :click;
+                }
+
                 // Weird... our viewport x/y that we just converted isn't
                 // found in our pages. This is probably a bug but we don't
                 // want to crash in releases because its harmless. So, we
@@ -4170,7 +4284,7 @@ pub fn mouseButtonCallback(
         // touching the selection clipboard: for left mouse clicks we only
         // copy on release.
         if (press_selection) |selection| {
-            try self.setSelection(selection);
+            try self.setDragSelection(.{ .within = selection });
             try self.queueRender();
         } else if (self.mouse.selection_gesture.left_click_count == 1 and
             self.io.terminal.screens.active.selection != null)
@@ -4205,14 +4319,14 @@ pub fn mouseButtonCallback(
         // Get our viewport pin
         const screen: *terminal.Screen = self.renderer_state.terminal.screens.active;
         const pos = try self.rt_surface.getCursorPos();
-        const pin = pin: {
+        // In block mode, rules and empty rows have no pin.
+        const pin_: ?terminal.Pin = pin: {
             const pt_viewport = self.posToViewport(pos.x, pos.y);
-            const pin = screen.pages.pin(.{
-                .viewport = .{
-                    .x = pt_viewport.x,
-                    .y = pt_viewport.y,
-                },
+            const pin = screen.pinAtViewport(.{
+                .x = pt_viewport.x,
+                .y = pt_viewport.y,
             }) orelse {
+                if (screen.blockLayoutActive()) break :pin null;
                 if (comptime std.debug.runtime_safety) unreachable;
                 break :sel;
             };
@@ -4223,6 +4337,9 @@ pub fn mouseButtonCallback(
         switch (self.config.right_click_action) {
             .ignore => {},
             .@"context-menu" => {
+                // Without a pin there's nothing to select. Show the menu.
+                const pin = pin_ orelse return false;
+
                 // If we already have a selection and the selection contains
                 // where we clicked then we don't want to modify the selection.
                 if (self.io.terminal.screens.active.selection) |prev_sel| {
@@ -4331,13 +4448,12 @@ fn maybePromptClick(self: *Surface) !bool {
     const pos = try self.rt_surface.getCursorPos();
     const pos_vp = self.posToViewport(pos.x, pos.y);
     const click_pin: terminal.Pin = pin: {
-        const pin = screen.pages.pin(.{
-            .viewport = .{
-                .x = pos_vp.x,
-                .y = pos_vp.y,
-            },
+        const pin = screen.pinAtViewport(.{
+            .x = pos_vp.x,
+            .y = pos_vp.y,
         }) orelse {
             // See mouseButtonCallback for explanation
+            if (screen.blockLayoutActive()) return false;
             if (comptime std.debug.runtime_safety) unreachable;
             return false;
         };
@@ -4378,7 +4494,12 @@ fn maybePromptClick(self: *Surface) !bool {
             // For the event, we always send a left-click press event.
             // This matches what Kitty sends.
             const key: u8, const y: u32 = switch (v) {
-                .absolute => .{ 1, pos_vp.y +| 1 },
+                // In block mode the program's row, not the row on screen.
+                .absolute => .{ 1, y: {
+                    if (!screen.blockLayoutActive()) break :y pos_vp.y +| 1;
+                    const pt = terminal.block.programPoint(screen, pos_vp) orelse return false;
+                    break :y pt.y +| 1;
+                } },
                 .relative => .{
                     2,
                     promptClickRelativeRow(&screen.pages, prompt_pin, click_pin),
@@ -4454,7 +4575,9 @@ fn linkAtPos(
     const screen: *terminal.Screen = self.renderer_state.terminal.screens.active;
     const mouse_pin: terminal.Pin = mouse_pin: {
         const point = self.posToViewport(pos.x, pos.y);
-        const pin = screen.pages.pin(.{ .viewport = point }) orelse {
+        const pin = screen.pinAtViewport(point) orelse {
+            // In block mode, rules and empty rows have no pin.
+            if (screen.blockLayoutActive()) return null;
             log.warn("failed to get pin for clicked point", .{});
             return null;
         };
@@ -4750,10 +4873,10 @@ pub fn cursorPosCallback(
         insp.mouse.last_ypos = pos.y;
 
         const screen: *terminal.Screen = self.renderer_state.terminal.screens.active;
-        insp.mouse.last_point = screen.pages.pin(.{ .viewport = .{
+        insp.mouse.last_point = screen.pinAtViewport(.{
             .x = pos_vp.x,
             .y = pos_vp.y,
-        } });
+        });
         try self.queueRender();
     }
 
@@ -4796,7 +4919,7 @@ pub fn cursorPosCallback(
                 break :button @fromBackingInt(@intCast(i));
         } else null;
 
-        self.mouseReport(button, .motion, self.mouse.mods, pos);
+        _ = self.mouseReport(button, .motion, self.mouse.mods, pos);
 
         // If we're doing mouse motion tracking, we do not support text
         // selection.
@@ -4821,21 +4944,9 @@ pub fn cursorPosCallback(
         // All roads lead to requiring a re-render at this point.
         try self.queueRender();
 
-        // Convert to points
-        const screen: *terminal.Screen = t.screens.active;
-        const pin = screen.pages.pin(.{
-            .viewport = .{
-                .x = pos_vp.x,
-                .y = pos_vp.y,
-            },
-        }) orelse {
-            if (comptime std.debug.runtime_safety) unreachable;
-            return;
-        };
-
         // Perform our drag behavior in our gesture handler.
-        const drag_selection = self.mouse.selection_gesture.drag(t, .{
-            .pin = pin,
+        const drag = self.mouse.selection_gesture.dragAtViewport(t, .{
+            .viewport = pos_vp,
             .xpos = pos.x,
             .ypos = pos.y,
             .rectangle = SurfaceMouse.isRectangleSelectState(self.mouse.mods),
@@ -4864,8 +4975,9 @@ pub fn cursorPosCallback(
             },
         }
 
-        // Update our selection based on the gesture state
-        try self.setSelection(drag_selection);
+        // Update our selection based on the gesture state. In block mode
+        // a drag across blocks makes none (see `terminal.block.dragSelection`).
+        try self.setDragSelection(drag);
     }
 }
 
@@ -4899,11 +5011,11 @@ pub fn posToViewport(self: Surface, xpos: f64, ypos: f64) terminal.point.Coordin
     return .{ .x = grid.x, .y = grid.y };
 }
 
-/// Scroll to the bottom of the viewport.
+/// Return the viewport to the live terminal and redraw.
 ///
 /// Precondition: the render_state mutex must be held.
-fn scrollToBottom(self: *Surface) !void {
-    self.io.terminal.scrollViewport(.{ .bottom = {} });
+fn scrollToActive(self: *Surface) !void {
+    self.io.terminal.scrollToActive();
     try self.queueRender();
 }
 
@@ -4995,7 +5107,7 @@ pub fn performBindingAction(self: *Surface, action: input.Binding.Action) !bool 
             {
                 self.renderer_state.mutex.lockUncancelable(global.io());
                 defer self.renderer_state.mutex.unlock(global.io());
-                self.scrollToBottom() catch |err| {
+                self.scrollToActive() catch |err| {
                     log.warn("error scrolling to bottom err={}", .{err});
                 };
             }
@@ -5023,7 +5135,7 @@ pub fn performBindingAction(self: *Surface, action: input.Binding.Action) !bool 
             {
                 self.renderer_state.mutex.lockUncancelable(global.io());
                 defer self.renderer_state.mutex.unlock(global.io());
-                self.scrollToBottom() catch |err| {
+                self.scrollToActive() catch |err| {
                     log.warn("error scrolling to bottom err={}", .{err});
                 };
             }
@@ -5039,7 +5151,7 @@ pub fn performBindingAction(self: *Surface, action: input.Binding.Action) !bool 
 
                 // With the lock held, we must scroll to the bottom.
                 // We always scroll to the bottom for these inputs.
-                self.scrollToBottom() catch |err| {
+                self.scrollToActive() catch |err| {
                     log.warn("error scrolling to bottom err={}", .{err});
                 };
 
@@ -5367,15 +5479,11 @@ pub fn performBindingAction(self: *Surface, action: input.Binding.Action) !bool 
         },
 
         .scroll_to_top => {
-            self.queueIo(.{
-                .scroll_viewport = .{ .top = {} },
-            }, .unlocked);
+            self.queueIo(.{ .scroll_viewport = .top }, .unlocked);
         },
 
         .scroll_to_bottom => {
-            self.queueIo(.{
-                .scroll_viewport = .{ .bottom = {} },
-            }, .unlocked);
+            self.queueIo(.{ .scroll_viewport = .bottom }, .unlocked);
         },
 
         .scroll_to_row => |n| {
@@ -5401,27 +5509,20 @@ pub fn performBindingAction(self: *Surface, action: input.Binding.Action) !bool 
             try self.queueRender();
         },
 
-        .scroll_page_up => {
-            const rows: isize = @intCast(self.size.grid().rows);
-            self.queueIo(.{
-                .scroll_viewport = .{ .delta = -1 * rows },
-            }, .unlocked);
-        },
+        .scroll_page_up => self.queueIo(.{ .scroll_page = .{
+            .fraction = -1,
+            .rows = self.size.grid().rows,
+        } }, .unlocked),
 
-        .scroll_page_down => {
-            const rows: isize = @intCast(self.size.grid().rows);
-            self.queueIo(.{
-                .scroll_viewport = .{ .delta = rows },
-            }, .unlocked);
-        },
+        .scroll_page_down => self.queueIo(.{ .scroll_page = .{
+            .fraction = 1,
+            .rows = self.size.grid().rows,
+        } }, .unlocked),
 
-        .scroll_page_fractional => |fraction| {
-            const rows: f32 = @floatFromInt(self.size.grid().rows);
-            const delta: isize = @intFromFloat(@trunc(fraction * rows));
-            self.queueIo(.{
-                .scroll_viewport = .{ .delta = delta },
-            }, .unlocked);
-        },
+        .scroll_page_fractional => |fraction| self.queueIo(.{ .scroll_page = .{
+            .fraction = fraction,
+            .rows = self.size.grid().rows,
+        } }, .unlocked),
 
         .scroll_page_lines => |lines| {
             self.queueIo(.{
@@ -5773,13 +5874,14 @@ pub fn performBindingAction(self: *Surface, action: input.Binding.Action) !bool 
             defer self.renderer_state.mutex.unlock(global.io());
 
             const screen: *terminal.Screen = self.io.terminal.screens.active;
-            const sel = if (screen.selection) |*sel| sel else {
+            const current = screen.selection orelse {
                 // If we don't have a selection we do not perform this
                 // action, allowing the keybind to fall through to the
                 // terminal.
                 return false;
             };
-            sel.adjust(screen, switch (direction) {
+            var sel: terminal.Selection = .init(current.start(), current.end(), current.rectangle);
+            const adjustment: terminal.Selection.Adjustment = switch (direction) {
                 .left => .left,
                 .right => .right,
                 .up => .up,
@@ -5790,12 +5892,24 @@ pub fn performBindingAction(self: *Surface, action: input.Binding.Action) !bool 
                 .end => .end,
                 .beginning_of_line => .beginning_of_line,
                 .end_of_line => .end_of_line,
-            });
+            };
+            // In block mode a selection stays within one block (see
+            // `terminal.block.adjustSelection`).
+            terminal.block.adjustSelection(screen, &sel, adjustment);
+            // Replace through the selection owner, so this also ends a
+            // held mouse gesture and sends selection_changed consistently.
+            try self.setSelection(sel);
 
             // If the selection endpoint is outside of the current viewpoint,
             // scroll it in to view. Note we always specifically use sel.end
             // because that is what adjust modifies.
             scroll: {
+                // In block mode the layout knows what is on screen.
+                if (screen.blockLayoutActive()) {
+                    terminal.block.scrollIntoView(screen, sel.end());
+                    break :scroll;
+                }
+
                 const viewport_tl = screen.pages.getTopLeft(.viewport);
                 const viewport_br = screen.pages.getBottomRight(.viewport).?;
                 if (sel.end().isBetween(viewport_tl, viewport_br))
@@ -5813,7 +5927,6 @@ pub fn performBindingAction(self: *Surface, action: input.Binding.Action) !bool 
             }
 
             // Queue a render so its shown
-            screen.dirty.selection = true;
             try self.queueRender();
         },
     }
@@ -6311,7 +6424,7 @@ fn completeClipboardPaste(
 
         // With the lock held, we must scroll to the bottom.
         // We always scroll to the bottom for these inputs.
-        self.scrollToBottom() catch |err| {
+        self.scrollToActive() catch |err| {
             log.warn("error scrolling to bottom err={}", .{err});
         };
 

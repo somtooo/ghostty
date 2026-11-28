@@ -1451,6 +1451,36 @@ input: RepeatableReadableIO = .{},
 ///     a scrollbar.
 scrollbar: Scrollbar = .system,
 
+/// Group each command and its output into a block, with a thin rule
+/// between blocks, and show the newest block at the top of the window.
+///
+/// Blocks come from the prompt marks that shell integration sends, so this
+/// needs shell integration (see `shell-integration`). Until a terminal has
+/// seen a prompt mark, and whenever a full-screen program is using the
+/// alternate screen, the terminal looks exactly as it does with block mode
+/// off.
+///
+/// Block mode only changes how rows are arranged on screen. Programs see
+/// the same terminal either way, and copying, exporting and searching use
+/// the text as it was printed. The rule never appears in copied text.
+///
+/// History is shown below the current block, newest first. Rows inside
+/// each block still read top to bottom in the order they were printed.
+/// Scrolling follows the screen: down shows older history, and
+/// `scroll_to_top` returns to the newest output. At a prompt, the current
+/// block stays at the top of the window while history scrolls under it.
+/// While a command runs, its block scrolls with the rest, so its output
+/// doesn't push away the history you are reading.
+///
+/// The rule colour is a mix of the background and foreground colours, so
+/// it follows your theme.
+///
+/// Changing this and reloading the configuration applies immediately to
+/// every terminal without losing history.
+///
+/// The default is `false`.
+@"block-mode": bool = false,
+
 /// Match a regular expression against the terminal text and associate clicking
 /// it with an action. This can be used to match URLs, file paths, etc. Actions
 /// can be opening using the system opener (e.g. `open` or `xdg-open`) or

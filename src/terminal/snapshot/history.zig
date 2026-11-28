@@ -258,6 +258,7 @@ pub fn decodePage(
     const contains_prompt = hasSemanticPrompt(allocation.page());
     try allocation.finalize(.prepend, .{ .compress = options.compress });
     if (contains_prompt) terminal_screen.semantic_prompt.seen = true;
+
     return rows;
 }
 
@@ -889,4 +890,73 @@ test "HISTORY rejects invalid routing and incomplete sequences" {
         terminal_screen.pages.assertIntegrity();
         terminal_screen.assertIntegrity();
     }
+}
+
+test "HISTORY restored page by page keeps block mode's row numbers" {
+    const blockpkg = @import("../block.zig");
+    var probe = try TerminalScreen.init(
+        std.testing.io,
+        std.testing.allocator,
+        .{ .cols = 80, .rows = 1, .max_scrollback_bytes = 0 },
+    );
+    const page_rows = probe.pages.getTopLeft(.screen).node.capacity().rows;
+    probe.deinit();
+    const screen_rows = page_rows + 1;
+
+    // Two history pages, each starting with a prompt row.
+    var source_screen = try TerminalScreen.init(
+        std.testing.io,
+        std.testing.allocator,
+        .{ .cols = 80, .rows = screen_rows, .max_scrollback_bytes = null },
+    );
+    defer source_screen.deinit();
+    source_screen.cursorAbsolute(0, screen_rows - 1);
+    while (source_screen.pages.totalPages() < 4) try source_screen.testWriteString("\n");
+    const newest_history = source_screen.pages.getTopLeft(.active).node.prev.?;
+    for ([_]*TerminalPageList.List.Node{ newest_history.prev.?, newest_history }) |node| {
+        node.page().getRow(0).semantic_prompt = .prompt;
+    }
+
+    var destination: std.Io.Writer.Allocating = .init(std.testing.allocator);
+    defer destination.deinit();
+    var stream: record.Writer = .init(std.testing.allocator, &destination.writer);
+    defer stream.deinit();
+    try screen.encode(&source_screen, .primary, &stream);
+    try encode(&source_screen, .primary, &stream, null);
+
+    var restore_source: std.Io.Reader = .fixed(destination.written());
+    var decoded_screen = try screen.decode(
+        &restore_source,
+        try record.nextHeader(&restore_source),
+        std.testing.io,
+        std.testing.allocator,
+        .{ .cols = 80, .rows = screen_rows, .max_scrollback_bytes = null },
+    );
+    defer decoded_screen.deinit();
+    const restored = &decoded_screen.screen;
+    try restored.block.setEnabled(&restored.pages, true);
+    restored.semantic_prompt.seen = true;
+
+    // A frame between two pages restored numbers a row of the first. The
+    // second, restored above it, renumbers it.
+    var decoder: Decoder = undefined;
+    try decoder.init(&restore_source, try record.nextHeader(&restore_source));
+    var row: TerminalPageList.Pin = undefined;
+    for (0..2) |i| {
+        _ = try decodePage(&restore_source, try record.nextHeader(&restore_source), std.testing.allocator, restored, .{});
+        if (i == 0) {
+            row = .{ .node = restored.pages.pages.first.?, .y = 1 };
+            _ = restored.pages.pointFromPin(.screen, row);
+            // The current block is taller than the window: up is back.
+            restored.scroll(.{ .delta_row = -5 });
+            try std.testing.expect(!restored.block.following);
+        }
+    }
+    try std.testing.expectEqual(
+        restored.pages.pointFromPin(.screen, row).?.screen.y,
+        blockpkg.testScreenPoint(restored, row).y,
+    );
+
+    // The scroll position stays where the reader was.
+    try std.testing.expect(!restored.block.following);
 }

@@ -78,6 +78,7 @@ const Screen = @import("Screen.zig");
 const ScreenSet = @import("ScreenSet.zig");
 const Selection = @import("Selection.zig");
 const Terminal = @import("Terminal.zig");
+const block = @import("block.zig");
 const point = @import("point.zig");
 
 const freestanding_wasm = builtin.target.cpu.arch == .wasm32 and
@@ -217,6 +218,7 @@ pub fn validatedLeftClickPin(
     if (self.left_click_screen != screens.active_key) return null;
     if (screens.generation(self.left_click_screen) != self.left_click_screen_generation) return null;
     _ = screens.get(self.left_click_screen) orelse return null;
+    if (pin.garbage) return null;
     return pin;
 }
 
@@ -354,17 +356,49 @@ pub fn drag(
     t: *Terminal,
     d: Drag,
 ) ?Selection {
+    return self.dragTo(t, d, false).persistentSelection();
+}
+
+/// Continue a mouse drag at a viewport cell, including over rules and
+/// blank rows. The same position determines both the gesture endpoints
+/// and whether they belong to one block.
+pub fn dragAtViewport(
+    self: *SelectionGesture,
+    t: *Terminal,
+    event: AutoscrollTick,
+) block.Drag {
+    const screen = t.screens.active;
+    const pointer: block.Nearest = if (screen.blockLayoutActive()) p: {
+        const click = self.validatedLeftClickPin(&t.screens) orelse return .{ .selection = null };
+        break :p block.nearest(screen, event.viewport, click.*, event.rectangle) orelse return .{ .selection = null };
+    } else .{ .pin = screen.pinAtViewport(event.viewport) orelse return .{ .selection = null }, .past_edge = false };
+    return self.dragTo(t, .{
+        .pin = pointer.pin,
+        .xpos = event.xpos,
+        .ypos = event.ypos,
+        .rectangle = event.rectangle,
+        .word_boundary_codepoints = event.word_boundary_codepoints,
+        .geometry = event.geometry,
+    }, pointer.past_edge);
+}
+
+fn dragTo(
+    self: *SelectionGesture,
+    t: *Terminal,
+    d: Drag,
+    past_edge: bool,
+) block.Drag {
     // If we aren't currently clicked then we don't do any dragging
     // behavior.
     if (self.left_click_count == 0) {
         assert(self.left_drag_autoscroll == .none);
-        return null;
+        return .{ .selection = null };
     }
 
     // Get our click pin. We get a validated pin because if our
     // screen changed out from under us then we aren't actually
     // clicking anymore.
-    const click_pin = self.validatedLeftClickPin(&t.screens) orelse return null;
+    const click_pin = self.validatedLeftClickPin(&t.screens) orelse return .{ .selection = null };
     if (!d.pin.eql(click_pin.*)) self.left_click_dragged = true;
 
     // Determine if we should autoscroll. If our drag position is above
@@ -379,6 +413,7 @@ pub fn drag(
 
     const selection = switch (self.left_click_behavior) {
         .cell => dragSelection(
+            t.screens.active,
             click_pin.*,
             d.pin,
             pixelFromFloat(self.left_click_xpos),
@@ -414,7 +449,10 @@ pub fn drag(
         self.left_click_dragged = true;
     }
 
-    return selection;
+    return block.dragSelection(t.screens.active, click_pin.*, .{
+        .pin = d.pin,
+        .past_edge = past_edge,
+    }, selection);
 }
 
 pub const AutoscrollTick = struct {
@@ -458,13 +496,22 @@ pub fn autoscrollTick(
     t: *Terminal,
     tick: AutoscrollTick,
 ) ?Selection {
+    return self.autoscrollDrag(t, tick).persistentSelection();
+}
+
+/// Like `autoscrollTick`, also returning temporary cross-block highlights.
+pub fn autoscrollDrag(
+    self: *SelectionGesture,
+    t: *Terminal,
+    tick: AutoscrollTick,
+) block.Drag {
     if (self.left_click_count == 0) {
         assert(self.left_drag_autoscroll == .none);
-        return null;
+        return .{ .selection = null };
     }
 
     const delta: isize = switch (self.left_drag_autoscroll) {
-        .none => return null,
+        .none => return .{ .selection = null },
         .up => -1,
         .down => 1,
     };
@@ -472,22 +519,13 @@ pub fn autoscrollTick(
     // If our click pin no longer belongs to the active screen, the gesture is
     // no longer valid. Stop it so callers can stop their autoscroll timer
     // without clearing the current selection as if this were a real drag.
-    _ = self.validatedLeftClickPin(&t.screens) orelse {
+    if (self.validatedLeftClickPin(&t.screens) == null) {
         self.reset(t);
-        return null;
-    };
+        return .{ .selection = null };
+    }
 
     t.scrollViewport(.{ .delta = delta });
-
-    const pin = t.screens.active.pages.pin(.{ .viewport = tick.viewport }) orelse return null;
-    return self.drag(t, .{
-        .pin = pin,
-        .xpos = tick.xpos,
-        .ypos = tick.ypos,
-        .rectangle = tick.rectangle,
-        .word_boundary_codepoints = tick.word_boundary_codepoints,
-        .geometry = tick.geometry,
-    });
+    return self.dragAtViewport(t, tick);
 }
 
 /// A pressure-based activation during an existing left-click gesture.
@@ -580,6 +618,34 @@ pub fn release(
     self.left_drag_autoscroll = .none;
 }
 
+/// Finalize a block-mode gesture at the release position. The optional
+/// result replaces the pending selection before copy-on-select; null
+/// leaves an explicit replacement selection alone. A viewport movement
+/// without a pointer event can change the result in either direction.
+pub fn finishAtViewport(
+    self: *SelectionGesture,
+    t: *Terminal,
+    event: AutoscrollTick,
+) ?block.Drag {
+    const s = t.screens.active;
+    const pin = s.pinAtViewport(event.viewport);
+    defer {
+        self.release(t, .{ .pin = pin });
+        _ = s.block.endDrag();
+    }
+    const owned = s.block.dragging or s.block.selecting;
+    if (!s.blockLayoutActive() or !owned) return null;
+    const press_pin = self.validatedLeftClickPin(&t.screens) orelse return .{ .selection = null };
+
+    // A stationary click keeps any special selection made on press,
+    // such as Surface's double-click URL selection.
+    if (!self.left_click_dragged) {
+        if (pin) |p| if (p.eql(press_pin.*)) return null;
+    }
+    const result = self.dragAtViewport(t, event);
+    return .{ .selection = result.persistentSelection() };
+}
+
 fn pressInitial(
     self: *SelectionGesture,
     t: *Terminal,
@@ -649,6 +715,16 @@ fn pressRepeat(
         return error.PressRequiresReset;
     }
 
+    // A repeat press can arrive at the same pixel after the viewport moved.
+    // In block mode this is a new click, even if it is close in time.
+    if (screens.active.blockLayoutActive()) {
+        const pin = self.validatedLeftClickPin(screens) orelse return error.PressRequiresReset;
+        if (!block.sameBlock(screens.active, pin.*, p.pin)) return error.PressRequiresReset;
+        pin.* = p.pin;
+        self.left_click_xpos = p.xpos;
+        self.left_click_ypos = p.ypos;
+    }
+
     self.left_click_time = time;
     self.left_click_dragged = false;
     self.left_drag_autoscroll = .none;
@@ -695,6 +771,7 @@ fn pressSelection(
 /// Calculates the appropriate selection given pins and pixel x positions for
 /// the click point and the drag point, as well as selection mode and geometry.
 fn dragSelection(
+    screen: *Screen,
     click_pin: Pin,
     drag_pin: Pin,
     click_x: u32,
@@ -765,7 +842,7 @@ fn dragSelection(
             };
         }
 
-        break :ebs drag_pin.before(click_pin);
+        break :ebs screen.displayBefore(drag_pin, click_pin);
     };
 
     // Whether or not the click pin cell
@@ -848,34 +925,13 @@ fn dragSelectionWord(
     drag_pin: Pin,
     boundary_codepoints: []const u21,
 ) ?Selection {
-    // Get the word closest to our starting click.
-    const word_start = screen.selectWordBetween(
-        click_pin,
-        drag_pin,
-        boundary_codepoints,
-    ) orelse return null;
-
-    // Get the word closest to our current point.
-    const word_current = screen.selectWordBetween(
-        drag_pin,
-        click_pin,
-        boundary_codepoints,
-    ) orelse return null;
-
-    // If our current mouse position is before the starting position,
-    // then the selection start is the word nearest our current position.
-    return if (drag_pin.before(click_pin))
-        .init(
-            word_current.start(),
-            word_start.end(),
-            false,
-        )
-    else
-        .init(
-            word_start.start(),
-            word_current.end(),
-            false,
-        );
+    const word_start = screen.selectWordBetween(click_pin, drag_pin, boundary_codepoints) orelse return null;
+    const word_current = screen.selectWordBetween(drag_pin, click_pin, boundary_codepoints) orelse
+        if (screen.blockLayoutActive() and !block.sameBlock(screen, click_pin, drag_pin))
+            Selection.init(drag_pin, drag_pin, false)
+        else
+            return null;
+    return dragBetween(screen, click_pin, drag_pin, word_start, word_current);
 }
 
 /// Calculates the appropriate line-wise selection for a triple-click drag.
@@ -893,16 +949,9 @@ fn dragSelectionLine(
     // Get the selection under our click point. We first try to trim
     // whitespace if we've selected a word. But if no word exists then
     // we select the blank line.
-    const sel_ = screen.selectLine(.{ .pin = click_pin }) orelse
-        screen.selectLine(.{ .pin = click_pin, .whitespace = null });
-
-    var sel = sel_ orelse return null;
-    if (drag_pin.before(click_pin)) {
-        sel.startPtr().* = line.start();
-    } else {
-        sel.endPtr().* = line.end();
-    }
-    return sel;
+    const sel = screen.selectLine(.{ .pin = click_pin }) orelse
+        screen.selectLine(.{ .pin = click_pin, .whitespace = null }) orelse return null;
+    return dragBetween(screen, click_pin, drag_pin, sel, line);
 }
 
 /// Calculates the appropriate semantic-output-wise selection for an output
@@ -914,15 +963,24 @@ fn dragSelectionOutput(
     click_pin: Pin,
     drag_pin: Pin,
 ) ?Selection {
-    var sel = screen.selectOutput(click_pin) orelse return null;
-    const current = screen.selectOutput(drag_pin) orelse return sel;
+    const sel = screen.selectOutput(click_pin) orelse return null;
+    const current = screen.selectOutput(drag_pin) orelse
+        if (screen.blockLayoutActive() and !block.sameBlock(screen, click_pin, drag_pin))
+            Selection.init(drag_pin, drag_pin, false)
+        else
+            return sel;
+    return dragBetween(screen, click_pin, drag_pin, sel, current);
+}
 
-    if (drag_pin.before(click_pin)) {
-        sel.startPtr().* = current.start();
-    } else {
-        sel.endPtr().* = current.end();
-    }
-    return sel;
+/// Take the outside ends of the two selected units. Block-mode gestures
+/// identify their ends as press and pointer, like a cell drag. Preserve
+/// the classic API's ordered endpoints for word, line and output drags.
+fn dragBetween(screen: *Screen, press_pin: Pin, pointer: Pin, a: Selection, b: Selection) Selection {
+    if (!screen.displayBefore(pointer, press_pin)) return .init(a.start(), b.end(), false);
+    return if (screen.blockLayoutActive())
+        .init(a.end(), b.start(), false)
+    else
+        .init(b.start(), a.end(), false);
 }
 
 fn untrackPin(self: *SelectionGesture, t: *Terminal) void {
@@ -1063,6 +1121,7 @@ fn testDragSelection(
         } },
         .rectangle = rect,
     }, dragSelection(
+        &screen,
         click_pin,
         drag_pin,
         click_x_pos,
@@ -1113,6 +1172,7 @@ fn testDragSelectionIsNull(
     try testing.expectEqual(
         null,
         dragSelection(
+            &screen,
             click_pin,
             drag_pin,
             click_x_pos,
@@ -1549,6 +1609,172 @@ test "SelectionGesture drag returns selection and records autoscroll" {
 
     _ = gesture.drag(&t, testDrag(&t, 3, 1, 39, 100));
     try testing.expectEqual(.down, gesture.left_drag_autoscroll);
+}
+
+test "SelectionGesture block drag keeps press and pointer ends when both thresholds wrap" {
+    const alloc = testing.allocator;
+    var t: Terminal = try .init(testing.io, alloc, .{ .cols = 10, .rows = 16 });
+    defer t.deinit(alloc);
+    const s = t.screens.active;
+    for ([_][]const u8{ "z", "a", "b", "c" }) |cmd| try block.testBlock(&t, cmd, 1);
+    try block.testPrompt(&t, "");
+    try t.setBlockMode(true);
+
+    const a = s.pages.pin(.{ .screen = .{ .x = 0, .y = 2 } }).?;
+    const b = s.pages.pin(.{ .screen = .{ .x = 9, .y = 5 } }).?;
+    for ([_]bool{ false, true }) |up| {
+        var gesture: SelectionGesture = .init;
+        defer gesture.deinit(&t);
+        const from, const to = if (up) .{ a, b } else .{ b, a };
+        var press_event = testPress(&t, 0, 0, null);
+        press_event.pin = from;
+        press_event.xpos = if (up) 2 else 98;
+        _ = try gesture.press(&t, press_event);
+
+        const vp = s.viewportPoint(to).?;
+        var event = testAutoscrollTick(vp, if (up) 98 else 2, 50);
+        event.geometry.columns = 10;
+        const result = gesture.dragAtViewport(&t, event);
+        try testing.expect(result == .across);
+        try testing.expect(result.across.ends[0].eql(from));
+        try testing.expect(result.across.ends[1].eql(to));
+        try testing.expect(result.persistentSelection() == null);
+    }
+}
+
+test "SelectionGesture block word scan stops at its own block in either direction" {
+    const alloc = testing.allocator;
+    var t: Terminal = try .init(testing.io, alloc, .{ .cols = 20, .rows = 14 });
+    defer t.deinit(alloc);
+    const s = t.screens.active;
+    var stream = t.vtStream();
+    defer stream.deinit();
+    stream.nextSlice("\x1b]133;A\x07older\r\n\r\nbelow\r\n");
+    stream.nextSlice("\x1b]133;A\x07middle\r\n");
+    stream.nextSlice("\x1b]133;A\x07newer\r\n\x1b[4Cbeta\r\n");
+    try block.testPrompt(&t, "");
+    try t.setBlockMode(true);
+
+    const older = s.pages.pin(.{ .screen = .{ .y = 1 } }).?;
+    const newer = s.pages.pin(.{ .screen = .{ .y = 5 } }).?;
+    const prompt = older.up(1).?;
+    const beta = newer.right(4);
+    for ([_]bool{ false, true }) |up| {
+        var gesture: SelectionGesture = .init;
+        defer gesture.deinit(&t);
+        const from, const to, const expected = if (up) .{ prompt, newer, beta } else .{ beta, older, prompt.right(4) };
+        var press_event = testPress(&t, 0, 0, null);
+        press_event.pin = from;
+        press_event.behaviors = &.{ .word, .word, .word };
+        _ = try gesture.press(&t, press_event);
+        const result = gesture.dragAtViewport(&t, testAutoscrollTick(s.viewportPoint(to).?, 5, 50));
+        try testing.expect(result == .across);
+        try testing.expectEqual(expected, result.across.ends[1]);
+    }
+
+    // No word in the pointer block: the fallback is the pointer, even
+    // with a block in between that does contain words.
+    stream.nextSlice("\r\n\x1b]133;A\x07\r\n");
+    try block.testPrompt(&t, "");
+    const empty = s.pages.pin(.{ .screen = .{ .y = 7 } }).?;
+    try testing.expect(s.selectWordBetween(empty, prompt, &.{' '}) == null);
+}
+
+test "SelectionGesture block release rechecks the block after viewport movement" {
+    const alloc = testing.allocator;
+    var t: Terminal = try .init(testing.io, alloc, .{ .cols = 20, .rows = 6 });
+    defer t.deinit(alloc);
+    const s = t.screens.active;
+    for (0..4) |_| try block.testBlock(&t, "older", 2);
+    try block.testBlock(&t, "newer", 2);
+    try t.setBlockMode(true);
+    const press_pin = s.pinAtViewport(.{ .x = 2, .y = 0 }).?;
+    const viewport = s.viewportPoint(press_pin).?;
+
+    var gesture: SelectionGesture = .init;
+    defer gesture.deinit(&t);
+    var event = testPress(&t, 0, 0, null);
+    event.pin = press_pin;
+    event.behaviors = &.{ .word, .word, .word };
+    try s.selectDrag(.{ .within = (try gesture.press(&t, event)).? });
+
+    const selected = s.selection.?;
+    const press_selection: Selection = .init(selected.start(), selected.end(), selected.rectangle);
+    t.scrollViewport(.{ .delta = 4 });
+    try testing.expect(!block.sameBlock(s, press_pin, s.pinAtViewport(viewport).?));
+    const cross_release = gesture.finishAtViewport(&t, testAutoscrollTick(viewport, 20, 50)).?;
+    try testing.expect(cross_release.persistentSelection() == null);
+    try s.selectDrag(cross_release);
+    try testing.expect(s.selection == null);
+
+    t.scrollToActive();
+    try s.selectDrag(.{ .within = press_selection });
+    try testing.expect(gesture.finishAtViewport(&t, testAutoscrollTick(viewport, 20, 50)).?.persistentSelection() != null);
+
+    // Drag out, then move the viewport back under a stationary pointer.
+    // The release is within the press block again and must select it.
+    try s.selectDrag(.{ .within = press_selection });
+    t.scrollViewport(.{ .delta = 4 });
+    const across = gesture.dragAtViewport(&t, testAutoscrollTick(viewport, 20, 50));
+    try testing.expect(across == .across);
+    try s.selectDrag(across);
+    t.scrollToActive();
+    const back_release = gesture.finishAtViewport(&t, testAutoscrollTick(viewport, 20, 50)).?;
+    const back = back_release.persistentSelection().?;
+    try testing.expect(block.sameBlock(s, press_pin, back.start()));
+    try testing.expect(block.sameBlock(s, press_pin, back.end()));
+    try s.selectDrag(back_release);
+
+    // An explicit replacement selection in the same block no longer
+    // belongs to the held mouse gesture. Moving the viewport must not
+    // make its later release discard that replacement.
+    try s.selectDrag(.{ .within = press_selection });
+    const old = s.selection.?;
+    const replacement: Selection = .init(old.start(), old.end(), old.rectangle);
+    try s.select(replacement);
+    t.scrollViewport(.{ .delta = 4 });
+    try testing.expect(gesture.finishAtViewport(&t, testAutoscrollTick(viewport, 20, 50)) == null);
+    try testing.expect(s.selection.?.eql(replacement));
+}
+
+test "SelectionGesture every block drag mode uses the same endpoint contract" {
+    const alloc = testing.allocator;
+    var t: Terminal = try .init(testing.io, alloc, .{ .cols = 20, .rows = 16 });
+    defer t.deinit(alloc);
+    for ([_][]const u8{ "z", "a", "b" }) |cmd| try block.testBlock(&t, cmd, 2);
+    try block.testPrompt(&t, "");
+    try t.setBlockMode(true);
+    const s = t.screens.active;
+
+    const a = s.pinAtViewport(.{ .x = 1, .y = 7 }).?;
+    const b = s.pinAtViewport(.{ .x = 1, .y = 3 }).?;
+    for ([_]Behavior{ .cell, .word, .line, .output }) |behavior| {
+        for ([_]bool{ false, true }) |up| for ([_]bool{ false, true }) |rectangle| {
+            var gesture: SelectionGesture = .init;
+            defer gesture.deinit(&t);
+            const from, const to = if (up) .{ a, b } else .{ b, a };
+            var p = testPress(&t, 0, 0, null);
+            p.pin = from;
+            p.xpos = 12;
+            p.behaviors = &.{ behavior, behavior, behavior };
+            _ = try gesture.press(&t, p);
+            var event = testAutoscrollTick(s.viewportPoint(to).?, 18, 50);
+            event.geometry.columns = 20;
+            event.rectangle = rectangle;
+            const result = gesture.dragAtViewport(&t, event);
+            try testing.expect(result == .across);
+            try testing.expect(block.sameBlock(s, from, result.across.ends[0]));
+            try testing.expect(block.sameBlock(s, to, result.across.ends[1]));
+            try testing.expectEqual(behavior == .cell and rectangle, result.across.rectangle);
+
+            // Returning to the press block must produce a real selection.
+            const back = gesture.dragAtViewport(&t, testAutoscrollTick(s.viewportPoint(from).?, 18, 50));
+            try testing.expect(back == .within);
+            const sel = back.within.?;
+            try testing.expect(block.sameBlock(s, from, sel.start()));
+            try testing.expect(block.sameBlock(s, from, sel.end()));
+        };
+    }
 }
 
 test "SelectionGesture drag clamps unrepresentable positions" {

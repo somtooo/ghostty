@@ -78,6 +78,13 @@ pub const SlidingWindow = struct {
     /// concurrently from that point).
     direction: Direction,
 
+    /// The block layout shows each block apart from the one printed before
+    /// it (see block.zig), so while block mode is on (`Screen.blockModeOn`)
+    /// the text is split at the prompt row starting each block, with a
+    /// barrier (see `appendBarrier`): no match joins two blocks. Set before
+    /// the first page is appended.
+    split_at_prompts: bool = false,
+
     /// A buffer to store the overlap search data. This is used to search
     /// overlaps between pages where the match starts on one page and
     /// ends on another. The length is always `needle.len * 2`.
@@ -292,8 +299,9 @@ pub const SlidingWindow = struct {
         }
 
         // Our data offset now moves to needle.len - 1 from the end so
-        // that we can handle the overlap case.
-        self.data_offset = self.data.len() - self.needle.len + 1;
+        // that we can handle the overlap case. The data kept can be just
+        // needle.len - 1 bytes, so add before subtracting.
+        self.data_offset = self.data.len() + 1 - self.needle.len;
 
         self.assertIntegrity();
         return null;
@@ -579,6 +587,19 @@ pub const SlidingWindow = struct {
         return try self.appendPage(node, page, last_row_wrapped);
     }
 
+    /// End the text appended so far with a byte no needle contains (NUL),
+    /// so that no match spans it, for callers that append pages that don't
+    /// follow each other: the text on either side was never next to each
+    /// other on screen, even across a newline.
+    pub fn appendBarrier(self: *SlidingWindow) Allocator.Error!void {
+        const meta = self.meta.last() orelse return;
+        const coord = meta.cell_map.getLastOrNull() orelse return;
+        try self.data.ensureUnusedCapacity(self.alloc, 1);
+        try meta.cell_map.append(self.alloc, coord);
+        self.data.appendAssumeCapacity(0);
+        self.assertIntegrity();
+    }
+
     /// Copy one preserved page into the window's owned search buffers.
     ///
     /// No pointer into `page` may escape this function: compressed preserved
@@ -638,9 +659,19 @@ pub const SlidingWindow = struct {
             );
         }
 
+        var split: std.ArrayList(u8) = .empty;
+        defer split.deinit(self.alloc);
+        const was_split = self.split_at_prompts and try splitAtPrompts(
+            self.alloc,
+            page,
+            encoded.written(),
+            &meta.cell_map,
+            &split,
+        );
+
         // If our written data is empty, then there is nothing to
         // add to our data set.
-        const written = encoded.written();
+        const written = if (was_split) split.items else encoded.written();
         if (written.len == 0) {
             self.assertIntegrity();
             return .{
@@ -673,6 +704,60 @@ pub const SlidingWindow = struct {
             .content_len = written.len,
             .last_row_wrapped = last_row_wrapped,
         };
+    }
+
+    /// Copy `text`, the text of `page`, to `out` with a barrier before the
+    /// text of each prompt row (see `split_at_prompts`), and the same in its
+    /// cell map `map`. A prompt row with no text, at the end of the page,
+    /// still ends it with a barrier: the next page's text is in its block.
+    /// Returns false, copying nothing, for a page without prompt rows.
+    fn splitAtPrompts(
+        alloc: Allocator,
+        page: *const terminal.Page,
+        text: []const u8,
+        map: *std.ArrayList(point.Coordinate),
+        out: *std.ArrayList(u8),
+    ) Allocator.Error!bool {
+        const first = nextPrompt(page, 0) orelse return false;
+
+        // A barrier takes at least one prompt row.
+        var prompts: usize = 0;
+        for (0..page.size.rows) |y| prompts += @intFromBool(page.getRow(y).semantic_prompt == .prompt);
+        var out_map: std.ArrayList(point.Coordinate) = .empty;
+        errdefer out_map.deinit(alloc);
+        try out.ensureTotalCapacityPrecise(alloc, text.len + prompts);
+        try out_map.ensureTotalCapacityPrecise(alloc, text.len + prompts);
+
+        // Copy the text up to each prompt row's first byte, then a barrier.
+        var copied: usize = 0;
+        var next_prompt: ?usize = first;
+        for (map.items, 0..) |coord, i| {
+            const prompt = next_prompt orelse break;
+            if (coord.y < prompt) continue;
+            out.appendSliceAssumeCapacity(text[copied..i]);
+            out_map.appendSliceAssumeCapacity(map.items[copied..i]);
+            out.appendAssumeCapacity(0);
+            out_map.appendAssumeCapacity(coord);
+            copied = i;
+            next_prompt = nextPrompt(page, coord.y + 1);
+        }
+        out.appendSliceAssumeCapacity(text[copied..]);
+        out_map.appendSliceAssumeCapacity(map.items[copied..]);
+        if (next_prompt) |y| {
+            out.appendAssumeCapacity(0);
+            out_map.appendAssumeCapacity(map.getLastOrNull() orelse .{ .x = 0, .y = @intCast(y) });
+        }
+        map.deinit(alloc);
+        map.* = out_map;
+        return true;
+    }
+
+    /// The first prompt row of `page` from row `from`.
+    fn nextPrompt(page: *const terminal.Page, from: usize) ?usize {
+        for (from..page.size.rows) |y| {
+            if (page.getRow(y).semantic_prompt == .prompt) return y;
+        }
+        return null;
     }
 
     /// Only for tests!
@@ -1795,4 +1880,78 @@ test "SlidingWindow append whitespace only node" {
 
     // No matches expected
     try testing.expect(w.next() == null);
+}
+
+test "SlidingWindow split at prompts keeps each match in one block" {
+    const testing = std.testing;
+    const alloc = testing.allocator;
+    const io = testing.io;
+
+    var t: Terminal = try .init(io, alloc, .{
+        .cols = 10,
+        .rows = 4,
+        .max_scrollback_bytes = null,
+    });
+    defer t.deinit(alloc);
+    const s = t.screens.active;
+
+    // Blocks a and b in the first page, which ends with "tail" and a
+    // prompt row with no text, whose output "next" starts the second page.
+    // That page ends with "tail2", and the prompt of block c starts the
+    // third.
+    {
+        var stream = t.vtStream();
+        defer stream.deinit();
+        stream.nextSlice("\x1b]133;A\x07$ a\r\nout\r\n\x1b]133;A\x07$ b\r\nend\r\n");
+        // Each ends a page with its first `rows` rows.
+        const ends = [_]struct { rows: usize, text: []const u8 }{
+            .{ .rows = 2, .text = "tail\r\n\x1b]133;A\x07\r\nnext\r\n" },
+            .{ .rows = 1, .text = "tail2\r\n\x1b]133;A\x07$ c\r\n" },
+        };
+        for (ends) |end| {
+            while (true) {
+                const p = s.cursor.page_pin.*;
+                if (p.y + end.rows == p.node.page().capacity.rows) break;
+                stream.nextSlice("x\r\n");
+            }
+            stream.nextSlice(end.text);
+        }
+    }
+    try testing.expectEqual(@as(usize, 3), s.pages.totalPages());
+
+    const Search = struct {
+        fn found(
+            screen: *Screen,
+            needle: []const u8,
+            direction: SlidingWindow.Direction,
+            split: bool,
+        ) !bool {
+            var w: SlidingWindow = try .init(testing.allocator, direction, needle);
+            defer w.deinit();
+            w.split_at_prompts = split;
+            var node_ = switch (direction) {
+                .forward => screen.pages.pages.first,
+                .reverse => screen.pages.pages.last,
+            };
+            while (node_) |node| : (node_ = switch (direction) {
+                .forward => node.next,
+                .reverse => node.prev,
+            }) _ = try w.append(node);
+            return w.next() != null;
+        }
+    };
+
+    for ([_]SlidingWindow.Direction{ .forward, .reverse }) |d| {
+        // A block's own lines are found.
+        try testing.expect(try Search.found(s, "$ b\nend", d, true));
+        try testing.expect(try Search.found(s, "tail2", d, true));
+
+        // No match joins a block's last line to the next block's first:
+        // its prompt in the same page or the next one, or the output after
+        // a prompt row with no text that ends a page.
+        for ([_][]const u8{ "out\n$ b", "tail2\n$ c", "tail\nnext" }) |needle| {
+            try testing.expect(try Search.found(s, needle, d, false));
+            try testing.expect(!try Search.found(s, needle, d, true));
+        }
+    }
 }

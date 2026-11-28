@@ -327,6 +327,7 @@ fn drainMailbox(
             .size_report => |v| try io.sizeReport(data, v),
             .clear_screen => |v| try io.clearScreen(data, v.history),
             .scroll_viewport => |v| io.scrollViewport(v),
+            .scroll_page => |v| io.scrollPage(v),
             .selection_scroll => |v| {
                 if (v) {
                     self.startScrollTimer(cb);

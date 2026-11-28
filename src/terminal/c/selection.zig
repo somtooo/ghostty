@@ -4,6 +4,7 @@ const grid_ref = @import("grid_ref.zig");
 const point = @import("../point.zig");
 const selection_codepoints = @import("../selection_codepoints.zig");
 const Selection = @import("../Selection.zig");
+const blockpkg = @import("../block.zig");
 const Result = @import("result.zig").Result;
 const terminal_c = @import("terminal.zig");
 
@@ -243,7 +244,8 @@ pub fn adjust(
     const t = terminal_c.zigTerminal(terminal) orelse return .invalid_value;
     const sel_ptr = selection orelse return .invalid_value;
     var sel = sel_ptr.toZig() orelse return .invalid_value;
-    sel.adjust(t.screens.active, adjustment);
+    // In block mode a selection stays within one block.
+    blockpkg.adjustSelection(t.screens.active, &sel, adjustment);
     sel_ptr.* = .fromZig(sel);
     return .success;
 }
@@ -295,8 +297,18 @@ pub fn contains(
     const out = out_contains orelse return .invalid_value;
 
     const screen = t.screens.active;
-    const pin = screen.pages.pin(point.Point.fromC(pt) orelse return .invalid_value) orelse
+    const p = point.Point.fromC(pt) orelse return .invalid_value;
+    const pin = screen.pinAtPoint(p) orelse {
+        // In block mode a point in the window can be on a rule or a blank
+        // row: there is no cell there, so it isn't in the selection.
+        if (p == .viewport and screen.blockLayoutActive() and
+            p.viewport.x < screen.pages.cols and p.viewport.y < screen.pages.rows)
+        {
+            out.* = false;
+            return .success;
+        }
         return .invalid_value;
+    };
     out.* = sel.contains(screen, pin);
     return .success;
 }
