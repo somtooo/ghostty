@@ -65,6 +65,10 @@ pub const Options = struct {
     /// (not part of the benchmark) to build the screen contents that
     /// get resized.
     data: ?[]const u8 = null,
+
+    /// Present the terminal in block mode. Block mode only
+    /// applies once the data has prompt marks (OSC 133).
+    @"block-mode": bool = false,
 };
 
 pub const Mode = enum {
@@ -148,6 +152,8 @@ fn setup(ptr: *anyopaque) Benchmark.Error!void {
     // create initializes (and steps return) the terminal to the
     // requested dimensions so we're always at terminal-rows/cols here.
     self.terminal.fullReset();
+    self.terminal.setBlockMode(self.opts.@"block-mode") catch
+        return error.BenchmarkFailed;
     assert(self.terminal.cols == self.opts.@"terminal-cols");
     assert(self.terminal.rows == self.opts.@"terminal-rows");
 

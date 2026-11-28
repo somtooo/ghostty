@@ -47,6 +47,24 @@ pub const Options = struct {
     /// cloning. This data can switch to alt screen if it wants. The time
     /// to read this is not part of the benchmark.
     data: ?[]const u8 = null,
+
+    /// Present the screen in block mode. Block mode only applies
+    /// once the data has prompt marks (OSC 133).
+    @"block-mode": bool = false,
+
+    /// How far into the history the window is scrolled for the clean,
+    /// partial and output modes: 0 follows the newest output, 1 shows the
+    /// oldest. A frame shouldn't cost more deep in a long history.
+    @"scroll-depth": f64 = 0,
+
+    /// Read the scrollbar after every update of the clean, partial and
+    /// output modes, as the renderer does.
+    @"read-scrollbar": bool = false,
+
+    /// Select the window's first cell before rendering. Each update that
+    /// rebuilds a row then marks the selected rows again, so this measures
+    /// what a selection costs a frame, deep in a long history too.
+    select: bool = false,
 };
 
 pub const Mode = enum {
@@ -174,6 +192,9 @@ pub fn create(
         else => {},
     }
 
+    // Looking deep into history needs history to keep.
+    if (opts.@"scroll-depth" > 0) terminal_opts.max_scrollback_bytes = 1024 * 1024 * 1024;
+
     ptr.* = .{
         .opts = opts,
         .terminal = try .init(global.io(), alloc, terminal_opts),
@@ -285,6 +306,36 @@ fn setup(ptr: *anyopaque) Benchmark.Error!void {
         if (n == 0) break; // EOF reached
         stream.nextSlice(buf[0..n]);
     }
+
+    self.terminal.setBlockMode(self.opts.@"block-mode") catch |err| {
+        log.warn("error setting block mode err={}", .{err});
+        return error.BenchmarkFailed;
+    };
+    self.scrollToDepth();
+    if (self.opts.select) {
+        const screen = self.terminal.screens.active;
+        const first = screen.pinAtViewport(.{}) orelse return error.BenchmarkFailed;
+        screen.select(.init(first, first, false)) catch return error.BenchmarkFailed;
+    }
+}
+
+/// Scroll to `scroll-depth`, in the scrollbar's space.
+fn scrollToDepth(self: *ScreenClone) void {
+    const depth = std.math.clamp(self.opts.@"scroll-depth", 0, 1);
+    if (depth == 0) return;
+    const screen = self.terminal.screens.active;
+    const bar = screen.scrollbar();
+    const max = bar.total - bar.len;
+    const back: usize = @intFromFloat(@as(f64, @floatFromInt(max)) * depth);
+    // In block mode the history is below the prompt.
+    const blocks = screen.blockLayoutActive();
+    self.terminal.scrollViewport(.{ .row = if (blocks) back else max - back });
+}
+
+/// Read the scrollbar like the renderer does after an update.
+inline fn readScrollbar(self: *ScreenClone, state: *terminalpkg.RenderState) void {
+    if (!self.opts.@"read-scrollbar") return;
+    std.mem.doNotOptimizeAway(state.scrollbar(self.terminal.screens.active));
 }
 
 /// Add one Kitty graphics image and place it at `bench_fixed_count`
@@ -384,6 +435,7 @@ fn stepRender(ptr: *anyopaque) Benchmark.Error!void {
             log.warn("error cloning screen err={}", .{err});
             return error.BenchmarkFailed;
         };
+        self.readScrollbar(&state);
         std.mem.doNotOptimizeAway(&state);
 
         // Note: we purposely do not free memory because we don't want
@@ -414,6 +466,7 @@ fn stepRenderLocked(ptr: *anyopaque) Benchmark.Error!void {
             log.warn("error cloning screen err={}", .{err});
             return error.BenchmarkFailed;
         };
+        self.readScrollbar(&state);
         std.mem.doNotOptimizeAway(&state);
 
         // Note: we purposely do not free memory because we don't want
@@ -441,6 +494,7 @@ fn stepRenderClean(ptr: *anyopaque) Benchmark.Error!void {
             log.warn("error cloning screen err={}", .{err});
             return error.BenchmarkFailed;
         };
+        self.readScrollbar(&state);
         std.mem.doNotOptimizeAway(&state);
     }
 }
@@ -474,6 +528,7 @@ fn stepRenderPartial(ptr: *anyopaque) Benchmark.Error!void {
             log.warn("error cloning screen err={}", .{err});
             return error.BenchmarkFailed;
         };
+        self.readScrollbar(&state);
         std.mem.doNotOptimizeAway(&state);
     }
 }
@@ -569,6 +624,7 @@ fn renderScrollLoop(
             log.warn("error cloning screen err={}", .{err});
             return error.BenchmarkFailed;
         };
+        self.readScrollbar(&state);
         std.mem.doNotOptimizeAway(&state);
     }
 }
@@ -585,8 +641,8 @@ fn stepRenderOutput(ptr: *anyopaque) Benchmark.Error!void {
     };
 
     // Make sure the viewport follows the active area so each line
-    // written moves the viewport.
-    self.terminal.scrollViewport(.bottom);
+    // written moves the viewport (unless asked to look at history).
+    if (self.opts.@"scroll-depth" > 0) self.scrollToDepth() else self.terminal.scrollToActive();
 
     var stream = self.terminal.vtStream();
     defer stream.deinit();
@@ -596,6 +652,7 @@ fn stepRenderOutput(ptr: *anyopaque) Benchmark.Error!void {
             log.warn("error cloning screen err={}", .{err});
             return error.BenchmarkFailed;
         };
+        self.readScrollbar(&state);
         std.mem.doNotOptimizeAway(&state);
     }
 }

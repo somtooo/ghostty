@@ -116,6 +116,10 @@ pub const Options = struct {
     /// empty.
     data: ?[]const u8 = null,
 
+    /// Present the terminal in block mode. Block mode only
+    /// applies once the data has prompt marks (OSC 133).
+    @"block-mode": bool = false,
+
     pub fn deinit(self: *Options) void {
         if (self._arena) |arena| arena.deinit();
         self.* = undefined;
@@ -229,6 +233,7 @@ fn setupImpl(self: *TerminalFormatter) !void {
         .max_scrollback_lines = null,
     });
     const terminal = &self.terminal.?;
+    try terminal.setBlockMode(self.opts.@"block-mode");
 
     // Feed the input corpus through the standard VT stream.
     if (try options.dataFile(self.opts.data)) |data_f| {

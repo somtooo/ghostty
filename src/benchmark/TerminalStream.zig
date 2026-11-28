@@ -73,6 +73,10 @@ pub const Options = struct {
     /// use stdin by default but I find that a hanging CLI command
     /// with no interaction is a bit annoying.
     data: ?[]const u8 = null,
+
+    /// Present the terminal in block mode. Block mode only
+    /// applies once the data has prompt marks (OSC 133).
+    @"block-mode": bool = false,
 };
 
 pub const GraphemeWidth = enum { legacy, unicode };
@@ -147,6 +151,8 @@ fn setup(ptr: *anyopaque) Benchmark.Error!void {
 
     // Always reset our terminal state
     self.terminal.fullReset();
+    self.terminal.setBlockMode(self.opts.@"block-mode") catch
+        return error.BenchmarkFailed;
 
     // Open our data file to prepare for reading. We can do more validation
     // here eventually.

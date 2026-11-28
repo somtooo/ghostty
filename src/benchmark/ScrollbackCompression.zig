@@ -26,7 +26,7 @@
 //!   the common process and setup baseline for the other modes.
 //! * `compress` times one complete `compress` invocation.
 //! * `incremental` reaches the same final representation through
-//!   `compress(.drain)`. It drains the candidate-bounded steps and final
+//!   incremental steps until none is pending. It drains the candidate-bounded steps and final
 //!   no-work verification pass in the timed region, making cursor and repeated
 //!   traversal overhead directly comparable with `compress`.
 //! * `restore` compresses cold history during setup, outside the timed region,
@@ -103,6 +103,10 @@ pub const Options = struct {
     /// When unset, every mode operates on the initial empty terminal.
     data: ?[]const u8 = null,
 
+    /// Present the terminal in block mode. Block mode only
+    /// applies once the data has prompt marks (OSC 133).
+    @"block-mode": bool = false,
+
     pub fn deinit(self: *Options) void {
         if (self._arena) |arena| arena.deinit();
         self.* = undefined;
@@ -168,15 +172,15 @@ pub fn benchmark(self: *ScrollbackCompression) Benchmark {
 fn setup(ptr: *anyopaque) Benchmark.Error!void {
     const self: *ScrollbackCompression = @ptrCast(@alignCast(ptr));
     self.terminal.fullReset();
+    self.terminal.setBlockMode(self.opts.@"block-mode") catch
+        return error.BenchmarkFailed;
 
     self.loadCorpus() catch |err| {
         log.warn("failed to prepare scrollback compression benchmark err={}", .{err});
         return error.BenchmarkFailed;
     };
 
-    if (self.opts.mode == .restore) {
-        _ = self.pages().compress(.full);
-    }
+    if (self.opts.mode == .restore) self.compress(.full);
 }
 
 /// Feed the corpus in the same 64 KiB chunks used by the real IO thread and
@@ -208,6 +212,16 @@ fn pages(self: *ScrollbackCompression) *PageList {
     return &self.terminal.screens.get(.primary).?.pages;
 }
 
+/// Compress the way the app does, through `Terminal.compress`, which keeps
+/// the pages block mode shows. `drain` runs incremental steps until none is
+/// pending.
+fn compress(self: *ScrollbackCompression, mode: enum { full, drain }) void {
+    switch (mode) {
+        .full => _ = self.terminal.compress(.full),
+        .drain => while (self.terminal.compress(.incremental) == .pending) {},
+    }
+}
+
 fn stepNoop(ptr: *anyopaque) Benchmark.Error!void {
     const self: *ScrollbackCompression = @ptrCast(@alignCast(ptr));
     std.mem.doNotOptimizeAway(&self.terminal);
@@ -215,13 +229,13 @@ fn stepNoop(ptr: *anyopaque) Benchmark.Error!void {
 
 fn stepCompress(ptr: *anyopaque) Benchmark.Error!void {
     const self: *ScrollbackCompression = @ptrCast(@alignCast(ptr));
-    _ = self.pages().compress(.full);
+    self.compress(.full);
     std.mem.doNotOptimizeAway(&self.terminal);
 }
 
 fn stepIncremental(ptr: *anyopaque) Benchmark.Error!void {
     const self: *ScrollbackCompression = @ptrCast(@alignCast(ptr));
-    _ = self.pages().compress(.drain);
+    self.compress(.drain);
     std.mem.doNotOptimizeAway(&self.terminal);
 }
 
@@ -251,7 +265,7 @@ fn visitColdPages(self: *ScrollbackCompression) usize {
 
 fn stepReport(ptr: *anyopaque) Benchmark.Error!void {
     const self: *ScrollbackCompression = @ptrCast(@alignCast(ptr));
-    _ = self.pages().compress(.full);
+    self.compress(.full);
     const memory = self.pages().memoryStats();
 
     std.debug.print(

@@ -39,6 +39,10 @@ pub const Options = struct {
 
     /// File written to the terminal during the untimed setup. "-" is stdin.
     data: ?[]const u8 = null,
+
+    /// Present the terminal in block mode. Block mode only
+    /// applies once the data has prompt marks (OSC 133).
+    @"block-mode": bool = false,
 };
 
 pub const Mode = enum {
@@ -118,6 +122,8 @@ fn setup(ptr: *anyopaque) Benchmark.Error!void {
     const self: *ShaperRows = @ptrCast(@alignCast(ptr));
 
     self.terminal.fullReset();
+    self.terminal.setBlockMode(self.opts.@"block-mode") catch
+        return error.BenchmarkFailed;
 
     const data_f: std.Io.File = (options.dataFile(
         self.opts.data,

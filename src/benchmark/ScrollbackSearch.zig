@@ -75,6 +75,10 @@ pub const Options = struct {
     /// strongly recommended so comparisons can reuse identical input bytes.
     data: ?[]const u8 = null,
 
+    /// Present the terminal in block mode. Block mode only
+    /// applies once the data has prompt marks (OSC 133).
+    @"block-mode": bool = false,
+
     pub fn deinit(self: *Options) void {
         if (self._arena) |arena| arena.deinit();
         self.* = undefined;
@@ -131,6 +135,8 @@ pub fn benchmark(self: *ScrollbackSearch) Benchmark {
 fn setup(ptr: *anyopaque) Benchmark.Error!void {
     const self: *ScrollbackSearch = @ptrCast(@alignCast(ptr));
     self.terminal.fullReset();
+    self.terminal.setBlockMode(self.opts.@"block-mode") catch
+        return error.BenchmarkFailed;
 
     self.loadCorpus() catch |err| {
         log.warn("failed to prepare scrollback search benchmark err={}", .{err});

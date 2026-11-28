@@ -104,6 +104,10 @@ pub const Options = struct {
     /// be reused across runs. When unset, the terminal is empty.
     data: ?[]const u8 = null,
 
+    /// Present the terminal in block mode. Block mode only
+    /// applies once the data has prompt marks (OSC 133).
+    @"block-mode": bool = false,
+
     /// In report mode, write the encoded snapshot to this path.
     output: ?[]const u8 = null,
 
@@ -215,6 +219,7 @@ fn setupImpl(self: *TerminalSnapshot) !void {
         .max_scrollback_lines = null,
     });
     const terminal = &self.terminal.?;
+    try terminal.setBlockMode(self.opts.@"block-mode");
 
     // Feed the input corpus through the standard VT stream.
     if (try options.dataFile(self.opts.data)) |data_f| {
