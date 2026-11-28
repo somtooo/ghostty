@@ -2651,6 +2651,66 @@ test "incremental decode failure leaves applied history usable" {
     primary.assertIntegrity();
 }
 
+test "incremental snapshot compression respects the displayed history" {
+    const testing = std.testing;
+    const alloc = testing.allocator;
+    const block = @import("../block.zig");
+    if (!@import("../mem.zig").canReclaim(.strict)) return error.SkipZigTest;
+    var source = try Terminal.init(testing.io, alloc, .{
+        .cols = 80,
+        .rows = 8,
+        .max_scrollback_bytes = null,
+        .max_scrollback_lines = null,
+    });
+    defer source.deinit(alloc);
+    {
+        var stream = source.vtStream();
+        defer stream.deinit();
+        for (0..1000) |_| {
+            if (source.screens.active.pages.totalPages() >= 3) break;
+            stream.nextSlice("\x1b]133;A\x07$ cmd\r\n\x1b]133;C\x07out\r\n\x1b]133;D\x07");
+        }
+        for (0..1000) |_| {
+            const p = source.screens.active.cursor.page_pin.*;
+            if (p.y + 3 >= p.node.capacity().rows) break;
+            stream.nextSlice("\x1b]133;A\x07$ pad\r\n\x1b]133;C\x07x\r\n\x1b]133;D\x07");
+        }
+        stream.nextSlice("\x1b]133;A\x07$ big\r\n\x1b]133;C\x07");
+        for (0..12) |_| stream.nextSlice("b\r\n");
+        stream.nextSlice("\x1b]133;D\x07\x1b]133;A\x07$ cur");
+    }
+    try testing.expect(source.screens.active.pages.totalPages() >= 4);
+    var encoded: std.Io.Writer.Allocating = .init(alloc);
+    defer encoded.deinit();
+    try encode(alloc, &encoded.writer, &source, test_encode_options);
+    for ([_]bool{ false, true }) |enabled| for ([_]bool{ false, true }) |compress| {
+        var reader: std.Io.Reader = .fixed(encoded.written());
+        var decoder: Decoder = .init(&reader);
+        var opts = test_decode_options;
+        opts.compress_history = compress;
+        var decoded = try decoder.ready(alloc, testing.io, opts);
+        defer decoded.deinit(alloc);
+        const restored = &decoded.terminal.?;
+        try restored.setBlockMode(enabled);
+        while (try decoder.next(alloc, restored)) |_| {
+            const s = restored.screens.get(.primary).?;
+            if (block.layout(s)) |layout| {
+                var l = layout;
+                while (l.nextRun()) |run| switch (run) {
+                    .content => |content| try testing.expect(content.pin.node.data != .compressed),
+                    .rule, .blank => {},
+                };
+            } else try testing.expect(s.pages.getTopLeft(.viewport).node.data != .compressed);
+        }
+        const s = restored.screens.get(.primary).?;
+        const newest = s.pages.getTopLeft(.active).node.prev.?;
+        if (enabled) try testing.expect(newest.data != .compressed);
+        const interior = newest.prev.?;
+        try testing.expect(interior != s.pages.pages.first.?);
+        try testing.expectEqual(compress, interior.data == .compressed);
+    };
+}
+
 test "complete snapshot restore keeps writing into its active page" {
     const testing = std.testing;
     const alloc = testing.allocator;

@@ -211,10 +211,9 @@ pub const DecodeError = Decoder.InitError ||
 
 /// Options for restoring history PAGE records.
 pub const DecodeOptions = struct {
-    /// Compress each page right after it is added to the screen, so that
-    /// at most one restored history page is uncompressed at a time. A page
-    /// that is visible in the viewport stays uncompressed. This is the
-    /// same as `PageList.PageAllocation.FinalizeOptions.compress`.
+    /// Compress each newly added page unless the screen displays it. Block
+    /// layout can display several discontiguous history pages, all of which
+    /// must remain resident.
     compress: bool = false,
 };
 
@@ -255,10 +254,7 @@ pub fn decodePage(
     try decoder.decode(allocation.page(), alloc);
 
     const rows = allocation.page().size.rows;
-    const contains_prompt = hasSemanticPrompt(allocation.page());
-    try allocation.finalize(.prepend, .{ .compress = options.compress });
-    if (contains_prompt) terminal_screen.semantic_prompt.seen = true;
-
+    try terminal_screen.prependHistoryPage(&allocation, options.compress);
     return rows;
 }
 
@@ -370,21 +366,6 @@ pub fn decode(
     try decoder.init(source, record_header);
     if (decoder.header.key != expected_key) return error.UnexpectedScreenKey;
     try decoder.decode(alloc, terminal_screen, options);
-}
-
-fn hasSemanticPrompt(terminal_page: *const TerminalPage) bool {
-    const rows = terminal_page.rows.ptr(terminal_page.memory)[0..terminal_page.size.rows];
-    for (rows) |row| {
-        if (row.semantic_prompt != .none) return true;
-
-        const cells = row.cells.ptr(
-            terminal_page.memory,
-        )[0..terminal_page.size.cols];
-        for (cells) |cell| {
-            if (cell.semantic_content == .prompt) return true;
-        }
-    }
-    return false;
 }
 
 const test_header_fixture = test_fixture.parse(@embedFile("testdata/history-header-v1.hex"));

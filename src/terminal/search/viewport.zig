@@ -579,7 +579,7 @@ test "block mode searches the rows on screen" {
     for (0..4) |_| try block.testBlock(&t, "x", 2);
     try block.testPrompt(&t, "");
     try t.setBlockMode(true);
-    s.scroll(.top);
+    s.scroll(.bottom);
 
     var search: ViewportSearch = try .init(alloc, "Fizz");
     defer search.deinit();
@@ -617,7 +617,7 @@ test "block mode searches only a little past a page cut off a long line" {
     }
     try block.testPrompt(&t, "");
     try t.setBlockMode(true);
-    s.scroll(.top);
+    s.scroll(.bottom);
 
     var search: ViewportSearch = try .init(alloc, "Q");
     defer search.deinit();

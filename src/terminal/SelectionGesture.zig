@@ -171,12 +171,7 @@ pub const init: SelectionGesture = .{
 };
 
 pub fn deinit(self: *SelectionGesture, t: *Terminal) void {
-    // Grab our pagelist that is associated with the pin. If it doesn't
-    // exist anymore then our tracked pin is already free.
-    const pin = self.left_click_pin orelse return;
-    if (t.screens.generation(self.left_click_screen) != self.left_click_screen_generation) return;
-    const screen = t.screens.get(self.left_click_screen) orelse return;
-    screen.pages.untrackPin(pin);
+    self.reset(t);
 }
 
 /// Reset any active gesture state and untrack the tracked click pin.
@@ -192,6 +187,7 @@ pub fn deinit(self: *SelectionGesture, t: *Terminal) void {
 /// was already removed or recycled, this safely drops the stale reference without
 /// trying to untrack a pin from the wrong screen generation.
 pub fn reset(self: *SelectionGesture, t: *Terminal) void {
+    self.endSelectionDrag(t);
     self.left_click_count = 0;
     self.left_click_time = null;
     self.left_click_behavior = .cell;
@@ -282,6 +278,7 @@ pub fn press(
     t: *Terminal,
     p: Press,
 ) Allocator.Error!?Selection {
+    self.endSelectionDrag(t);
     if (self.left_click_count > 0) {
         if (self.pressRepeat(t, p)) {
             // Successful repeat.
@@ -598,6 +595,7 @@ pub fn release(
     t: *Terminal,
     r: Release,
 ) void {
+    self.endSelectionDrag(t);
     if (self.left_click_count == 0) {
         assert(self.left_drag_autoscroll == .none);
         return;
@@ -629,11 +627,8 @@ pub fn finishAtViewport(
 ) ?block.Drag {
     const s = t.screens.active;
     const pin = s.pinAtViewport(event.viewport);
-    defer {
-        self.release(t, .{ .pin = pin });
-        _ = s.block.endDrag();
-    }
-    const owned = s.block.dragging or s.block.selecting;
+    defer self.release(t, .{ .pin = pin });
+    const owned = s.selectionDragActive();
     if (!s.blockLayoutActive() or !owned) return null;
     const press_pin = self.validatedLeftClickPin(&t.screens) orelse return .{ .selection = null };
 
@@ -981,6 +976,15 @@ fn dragBetween(screen: *Screen, press_pin: Pin, pointer: Pin, a: Selection, b: S
         .init(a.end(), b.start(), false)
     else
         .init(b.start(), a.end(), false);
+}
+
+/// End the originating screen's mouse ownership even if another screen is
+/// active. A removed or recycled screen already released its preview pins.
+fn endSelectionDrag(self: *SelectionGesture, t: *Terminal) void {
+    if (self.left_click_pin == null) return;
+    if (t.screens.generation(self.left_click_screen) != self.left_click_screen_generation) return;
+    const screen = t.screens.get(self.left_click_screen) orelse return;
+    _ = screen.endSelectionDrag();
 }
 
 fn untrackPin(self: *SelectionGesture, t: *Terminal) void {
@@ -1678,6 +1682,45 @@ test "SelectionGesture block word scan stops at its own block in either directio
     try block.testPrompt(&t, "");
     const empty = s.pages.pin(.{ .screen = .{ .y = 7 } }).?;
     try testing.expect(s.selectWordBetween(empty, prompt, &.{' '}) == null);
+}
+
+test "SelectionGesture cancellation owns preview cleanup even on another screen" {
+    const End = enum { reset, release, press, deinit, alternate_release };
+    inline for (std.meta.tags(End)) |end| {
+        var t = try Terminal.init(testing.io, testing.allocator, .{ .cols = 20, .rows = 12 });
+        defer t.deinit(testing.allocator);
+        for ([_][]const u8{ "a", "b", "c" }) |cmd| try block.testBlock(&t, cmd, 1);
+        try block.testPrompt(&t, "");
+        try t.setBlockMode(true);
+        const s = t.screens.active;
+        const baseline = s.pages.tracked_pins.count();
+        const a = s.pinAtViewport(.{ .y = 0 }).?;
+        const b = s.pinAtViewport(.{ .y = 2 }).?;
+        try testing.expect(!block.sameBlock(s, a, b));
+        var gesture: SelectionGesture = .init;
+        defer gesture.deinit(&t);
+        var p = testPress(&t, 0, 0, null);
+        p.pin = a;
+        _ = try gesture.press(&t, p);
+        try s.selectDrag(.{ .across = .{ .ends = .{ a, b }, .rectangle = false } });
+        try testing.expect(s.selectionPreview() != null);
+        s.dirty.selection = false;
+        switch (end) {
+            .reset => gesture.reset(&t),
+            .release => gesture.release(&t, .{ .pin = null }),
+            .press => _ = try gesture.press(&t, p),
+            .deinit => gesture.deinit(&t),
+            .alternate_release => {
+                try t.switchScreenMode(.@"1049", true);
+                gesture.release(&t, .{ .pin = null });
+            },
+        }
+        try testing.expect(s.selectionPreview() == null);
+        try testing.expect(!s.selectionDragActive());
+        try testing.expect(s.selection == null);
+        try testing.expect(s.dirty.selection);
+        try testing.expectEqual(baseline + @intFromBool(gesture.left_click_pin != null), s.pages.tracked_pins.count());
+    }
 }
 
 test "SelectionGesture block release rechecks the block after viewport movement" {

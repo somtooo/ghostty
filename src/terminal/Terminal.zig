@@ -3522,6 +3522,7 @@ pub fn setBlockMode(self: *Terminal, on: bool) Allocator.Error!void {
     const primary = self.screens.get(.primary).?;
     if (primary.block.enabled == on) return;
     try primary.block.setEnabled(&primary.pages, on);
+    _ = primary.endSelectionDrag();
     primary.pages.scroll(.{ .active = {} });
     self.flags.dirty.block_mode = true;
 }
@@ -3529,6 +3530,33 @@ pub fn setBlockMode(self: *Terminal, on: bool) Allocator.Error!void {
 /// Follow the live terminal, independent of which edge the view puts it at.
 pub fn scrollToActive(self: *Terminal) void {
     self.screens.active.scroll(.active);
+}
+
+test "block scroll edges agree through Screen and Terminal" {
+    var t = try Terminal.init(testing.io, testing.allocator, .{ .cols = 20, .rows = 6 });
+    defer t.deinit(testing.allocator);
+    var stream = t.vtStream();
+    defer stream.deinit();
+    for (0..6) |_| stream.nextSlice("\x1b]133;A\x07$ cmd\r\n\x1b]133;C\x07one\r\ntwo\r\n");
+    stream.nextSlice("\x1b]133;D\x07\x1b]133;A\x07$ now");
+    const s = t.screens.active;
+    for ([_]bool{ false, true }) |enabled| {
+        try t.setBlockMode(enabled);
+        for ([_]size.CellCountInt{ 6, 2, 6 }) |rows| {
+            try t.resize(testing.allocator, .{ .cols = 20, .rows = rows });
+            inline for (.{ .top, .bottom }) |edge| {
+                s.scroll(.active);
+                s.scroll(edge);
+                const from_screen = s.scrollbar();
+                const following = s.block.following;
+                s.scroll(.active);
+                t.scrollViewport(edge);
+                try testing.expectEqualDeep(from_screen, s.scrollbar());
+                try testing.expectEqual(following, s.block.following);
+                if (s.blockLayoutActive()) try testing.expectEqual(edge == .top, following);
+            }
+        }
+    }
 }
 
 /// A page scroll, for `scrollPage`: `fraction` of a page (negative is up),
@@ -3548,7 +3576,8 @@ pub fn scrollPage(self: *Terminal, page: ScrollPage) void {
 pub fn scrollViewport(self: *Terminal, behavior: ScrollViewport) void {
     const screen = self.screens.active;
     screen.scroll(switch (behavior) {
-        .top, .bottom => if ((behavior == .top) != screen.blockLayoutActive()) .top else .active,
+        .top => .top,
+        .bottom => .bottom,
         .delta => |delta| .{ .delta_row = delta },
         .row => |row| .{ .row = row },
         .delta_prompt => |delta| .{ .delta_prompt = delta },

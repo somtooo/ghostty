@@ -88,6 +88,9 @@ semantic_prompt: SemanticPrompt = .disabled,
 /// mode is on. Only the primary screen ever turns it on. See `block.zig`.
 block: blockpkg.View = .{},
 
+/// Screen owns the held mouse selection or temporary cross-block preview.
+selection_drag: union(enum) { none, within, across: Selection } = .none,
+
 /// Dirty flags for the renderer.
 dirty: Dirty = .{},
 
@@ -364,6 +367,7 @@ pub fn init(
 }
 
 pub fn deinit(self: *Screen) void {
+    _ = self.endSelectionDrag();
     if (comptime build_options.kitty_graphics) {
         self.kitty_images.deinit(self.alloc, self);
     }
@@ -1685,9 +1689,12 @@ pub fn cursorResetWrap(self: *Screen) void {
 /// we have this in addition to PageList.Scroll is because we have additional
 /// scroll behaviors that are not part of the PageList.Scroll enum.
 pub const Scroll = union(enum) {
-    /// For all of these, see PageList.Scroll.
+    /// Follow the live terminal, regardless of which display edge holds it.
     active,
+    /// The visual top and bottom, consistently with Terminal.ScrollViewport.
     top,
+    bottom,
+    /// For these, see PageList.Scroll.
     pin: Pin,
     row: usize,
     delta_row: isize,
@@ -1711,11 +1718,49 @@ pub inline fn scroll(self: *Screen, behavior: Scroll) void {
     switch (behavior) {
         .active => self.pages.scroll(.{ .active = {} }),
         .top => self.pages.scroll(.{ .top = {} }),
+        .bottom => self.pages.scroll(.{ .active = {} }),
         .pin => |p| self.pages.scroll(.{ .pin = p }),
         .row => |v| self.pages.scroll(.{ .row = v }),
         .delta_row => |v| self.pages.scroll(.{ .delta_row = v }),
         .delta_prompt => |v| self.pages.scroll(.{ .delta_prompt = v }),
     }
+}
+
+/// Publish restored history before deciding which pages the presentation shows.
+/// Compression is best effort and never changes a displayed page's residency.
+pub fn prependHistoryPage(
+    self: *Screen,
+    allocation: *PageList.PageAllocation,
+    compress: bool,
+) PageList.PageAllocation.FinalizeError!void {
+    const node = allocation.node.?;
+    const p = allocation.page();
+    var contains_prompt = false;
+    const rows = p.rows.ptr(p.memory)[0..p.size.rows];
+    for (rows) |row| {
+        if (row.semantic_prompt != .none) {
+            contains_prompt = true;
+            break;
+        }
+        const cells = row.cells.ptr(p.memory)[0..p.size.cols];
+        for (cells) |cell| if (cell.semantic_content == .prompt) {
+            contains_prompt = true;
+            break;
+        };
+        if (contains_prompt) break;
+    }
+    try allocation.finalize(.prepend, .{});
+    if (contains_prompt) self.semantic_prompt.seen = true;
+    if (!compress or !@import("mem.zig").canReclaim(.strict)) return;
+
+    if (blockpkg.layout(self)) |layout| {
+        var l = layout;
+        while (l.nextRun()) |run| switch (run) {
+            .content => |content| if (content.pin.node == node) return,
+            .rule, .blank => {},
+        };
+    } else if (self.pages.getTopLeft(.viewport).node == node) return;
+    _ = self.pages.compressPage(node);
 }
 
 /// True if the cursor is at a prompt rather than in a command's output.
@@ -1908,6 +1953,7 @@ pub inline fn eraseHistory(
     }
 
     self.pages.eraseHistory(bl);
+    _ = self.endSelectionDrag();
     self.block.reset();
     self.cursorReload();
 
@@ -2341,6 +2387,7 @@ pub inline fn resize(
     if (self.no_scrollback) {
         self.pages.eraseHistory(null);
         self.block.reset();
+        _ = self.endSelectionDrag();
     }
 
     // If our cursor was updated, we do a full reload so all our cursor
@@ -3099,13 +3146,11 @@ pub fn select(self: *Screen, sel_: ?Selection) Allocator.Error!void {
         return;
     };
 
-    // A selection replaces a drag across blocks in block mode, also one
-    // still held (see block.dragHighlight).
-    _ = self.block.endDrag();
-
     // If this selection is untracked then we track it.
     const tracked_sel = if (sel.tracked()) sel else try sel.track(self);
     errdefer if (!sel.tracked()) tracked_sel.deinit(self);
+
+    _ = self.endSelectionDrag();
 
     // Untrack prior selection pins that aren't also owned by the replacement.
     // A caller may pass our current tracked selection back to us by value, so
@@ -3139,19 +3184,50 @@ pub fn selectDrag(self: *Screen, drag: blockpkg.Drag) Allocator.Error!void {
         .selection => |sel| try self.select(sel),
         .within => |held| {
             try self.select(held);
-            self.block.holdSelection();
+            if (self.blockLayoutActive()) self.selection_drag = .within;
         },
         .across => |across| {
+            if (!self.blockLayoutActive()) return self.clearSelection();
+            // Track first: failure leaves the old selection/preview intact.
+            // Never take ownership of a caller's borrowed pins.
+            const preview = try Selection.init(across.ends[0], across.ends[1], across.rectangle).track(self);
             self.clearSelection();
-            self.block.holdDrag(across);
+            self.selection_drag = .{ .across = preview };
+            self.dirty.selection = true;
         },
     }
 }
 
+pub fn selectionDragActive(self: *const Screen) bool {
+    return self.selection_drag != .none;
+}
+
+/// The transient highlight, never a copyable or searchable selection.
+pub fn selectionPreview(self: *const Screen) ?Selection {
+    return switch (self.selection_drag) {
+        .none, .within => null,
+        .across => |preview| .init(preview.start(), preview.end(), preview.rectangle),
+    };
+}
+
+/// End mouse ownership, preserving any persistent selection. Returns true
+/// when a preview disappeared and a frame must remove its highlight.
+pub fn endSelectionDrag(self: *Screen) bool {
+    const redraw = switch (self.selection_drag) {
+        .none, .within => false,
+        .across => |preview| redraw: {
+            preview.deinit(self);
+            self.dirty.selection = true;
+            break :redraw true;
+        },
+    };
+    self.selection_drag = .none;
+    return redraw;
+}
+
 /// Same as select(null) but can't fail.
 pub fn clearSelection(self: *Screen) void {
-    // Also of a drag across blocks in block mode (see block.dragHighlight).
-    _ = self.block.endDrag();
+    _ = self.endSelectionDrag();
     if (self.selection) |*sel| {
         sel.deinit(self);
         self.dirty.selection = true;

@@ -102,25 +102,11 @@ pub const View = struct {
     /// The columns before the resize in progress (see `beginResize`).
     resize_cols: size.CellCountInt = 0,
 
-    /// True while the left button holds a drag from one block to another
-    /// (see `dragSelection`): its ends are `tracked.drag`.
-    dragging: bool = false,
-
-    /// The persistent selection was last set by the held mouse gesture,
-    /// rather than Select All, keyboard selection or an API caller.
-    selecting: bool = false,
-
-    /// True if that drag selects a rectangle.
-    drag_rectangle: bool = false,
-
     const extents_len = 8;
 
     const Tracked = struct {
         anchor: *Pin,
         prepend_serial: u64,
-
-        /// The ends of a drag from one block to another, while `dragging`.
-        drag: [2]*Pin,
 
         /// Block extents found by earlier scans. See `Extent`.
         extents: [extents_len]Extent,
@@ -165,7 +151,6 @@ pub const View = struct {
     pub fn setEnabled(self: *View, pages: *PageList, on: bool) Allocator.Error!void {
         if (!on) if (self.tracked) |*t| {
             pages.untrackPin(t.anchor);
-            for (t.drag) |p| pages.untrackPin(p);
             for (&t.extents) |*k| dropExtent(pages, k);
             self.tracked = null;
         };
@@ -173,13 +158,9 @@ pub const View = struct {
         if (on and self.tracked == null) {
             const top = pages.getTopLeft(.screen);
             const anchor_pin = try pages.trackPin(top);
-            errdefer pages.untrackPin(anchor_pin);
-            const drag_start = try pages.trackPin(top);
-            errdefer pages.untrackPin(drag_start);
             var tracked: Tracked = .{
                 .anchor = anchor_pin,
                 .prepend_serial = pages.prepend_serial,
-                .drag = .{ drag_start, try pages.trackPin(top) },
                 .extents = undefined,
             };
             for (&tracked.extents) |*k| k.* = .{
@@ -264,11 +245,10 @@ pub const View = struct {
         return rowPin(t.anchor.*);
     }
 
-    /// Forget the scroll position, a drag in progress and known extents,
+    /// Forget the scroll position and known extents,
     /// for when the page list is reset or history rows are erased.
     pub fn reset(self: *View) void {
         self.following = true;
-        _ = self.endDrag();
         const t = &(self.tracked orelse return);
         for (&t.extents) |*k| dropExtent(self.pageListMut(), k);
     }
@@ -277,38 +257,6 @@ pub const View = struct {
     fn printedBefore(self: *View, a: Pin, b: Pin) bool {
         if (a.node == b.node) return a.before(b);
         return rowNumber(self, a) < rowNumber(self, b);
-    }
-
-    /// Show the highlight of drag across blocks `a` (see `dragSelection`)
-    /// until `endDrag`. Call it with no selection: one replaces it.
-    pub fn holdDrag(self: *View, a: Drag.Across) void {
-        const t = &(self.tracked orelse return);
-        t.drag[0].* = a.ends[0];
-        t.drag[1].* = a.ends[1];
-        self.drag_rectangle = a.rectangle;
-        self.dragging = true;
-        self.selecting = false;
-        self.screen().dirty.selection = true;
-    }
-
-    /// Mark this selection as belonging to the held mouse gesture.
-    /// Any ordinary replacement ends that ownership through `endDrag`.
-    pub fn holdSelection(self: *View) void {
-        if (self.tracked == null) return;
-        _ = self.endDrag();
-        self.selecting = true;
-    }
-
-    /// End a drag from one block to another, if any: its highlight goes
-    /// away on the next frame. Returns true if there was one, so a caller
-    /// that isn't drawing anyway can ask for that frame. Setting or clearing
-    /// the selection ends it (`Screen.select`, `Screen.clearSelection`).
-    pub fn endDrag(self: *View) bool {
-        self.selecting = false;
-        if (!self.dragging) return false;
-        self.dragging = false;
-        self.screen().dirty.selection = true;
-        return true;
     }
 
     /// The screen this view belongs to.
@@ -1372,7 +1320,7 @@ pub fn pageScrollRows(s: *Screen, down: bool) ?usize {
 /// with the meaning documented on `Terminal.ScrollViewport`:
 ///
 ///   - `active`: return to following.
-///   - `top`: the oldest history.
+///   - `top`: return to following; `bottom`: the oldest history.
 ///   - `delta_row`, `delta_prompt`: move in screen direction (negative is
 ///     up the screen, toward the current prompt).
 ///   - `row`: a position in the space of `scrollbar`.
@@ -1388,7 +1336,7 @@ pub fn scroll(s: *Screen, behavior: Screen.Scroll) void {
     // It may still be scrolled from before the first prompt mark.
     if (s.pages.viewport != .active) s.pages.scroll(.{ .active = {} });
 
-    if (behavior == .active) {
+    if (behavior == .active or behavior == .top) {
         v.following = true;
         return;
     }
@@ -1396,8 +1344,8 @@ pub fn scroll(s: *Screen, behavior: Screen.Scroll) void {
     const current: CurrentBlock = .init(s);
     const doc: ScrollDoc = .init(s, current);
     switch (behavior) {
-        .active => unreachable,
-        .top => setPosition(v, doc, doc.endAnchored(v)),
+        .active, .top => unreachable,
+        .bottom => setPosition(v, doc, doc.endAnchored(v)),
         .pin => |p| scrollPin(v, doc, p),
         .row => |n| scrollRow(s, doc, n),
         .delta_row => |n| scrollDelta(v, doc, n, .rows),
@@ -1917,7 +1865,7 @@ pub fn framePages(
         if (!w.fwd(v)) break;
     }
 
-    if (dragHighlight(s)) |d| for ([_]Pin{ d.start(), d.end() }) |e| {
+    if (s.selectionPreview()) |d| for ([_]Pin{ d.start(), d.end() }) |e| {
         try addPage(alloc, pages, e.node);
         try addPage(alloc, pages, blockStart(v, e).node);
     };
@@ -1958,7 +1906,7 @@ fn addPage(
 // A selection stays within one block. While the left button is held, a drag
 // may reach other blocks. Then it makes no selection, so nothing can copy
 // it, and its highlight follows the pointer: the rows shown between its
-// ends (see `dragSelection`). Releasing the button ends it (`View.endDrag`).
+// ends (see `dragSelection`). Screen owns its lifetime.
 // Shift-click extending a selection into another block is such a drag too.
 // Every selection is an ordinary printed range, shown and copied as one, so
 // copying and writing to a file need nothing from block mode.
@@ -2128,8 +2076,8 @@ fn lastText(rows: [2]Pin, old: Pin, rectangle: bool) Pin {
 /// where the pointer is in its own cell, so it could leave that cell out.
 ///
 /// A drag from one block to another makes no selection: `.across` gives
-/// the ends of its highlight, which `View.holdDrag` shows (see
-/// `dragHighlight`) until the button is released or the selection is set
+/// the ends of its highlight, which `Screen.selectDrag` shows until the
+/// button is released or the selection is set
 /// or cleared. Each endpoint is bounded by its own block.
 pub fn dragSelection(s: *Screen, press: Pin, pointer: Nearest, sel_: ?Selection) Drag {
     const v = &s.block;
@@ -2183,16 +2131,6 @@ pub const Drag = union(enum) {
         };
     }
 };
-
-/// The highlight of a drag from one block to another while it is held, as
-/// a selection to show in display order (see render_block.markDragHighlight).
-/// A selection made meanwhile (Select All) replaces it.
-pub fn dragHighlight(s: *const Screen) ?Selection {
-    const v = &s.block;
-    if (!v.dragging or s.selection != null) return null;
-    const t = v.tracked.?;
-    return .init(t.drag[0].*, t.drag[1].*, v.drag_rectangle);
-}
 
 //---------------------------------------------------------------------
 // Tests
@@ -2774,7 +2712,7 @@ test "block: big histories cost a frame what the window shows" {
                 .following => {},
                 .newest => s.scroll(.{ .delta_row = 3 }),
                 .middle => s.scroll(.{ .row = scrollbar(s).total / 2 }),
-                .oldest => s.scroll(.top),
+                .oldest => s.scroll(.bottom),
             }
             // The first frame at a new place may read the blocks it
             // shows; after that, only the window.
@@ -2826,14 +2764,15 @@ test "block: pruning history at the limit keeps frames to what they show" {
         // every page of output prunes a page of history.
         s.scroll(.{ .row = scrollbar(s).total / 2 });
         _ = TestCost.frame(s);
-        const pruned = s.pages.pruned_rows;
+        const oldest = try s.pages.trackPin(s.pages.getTopLeft(.screen));
+        defer s.pages.untrackPin(oldest);
         var stream = t.vtStream();
         defer stream.deinit();
         for (0..1000) |_| {
             stream.nextSlice("run\r\n");
             try TestCost.frame(s).expectWindow(s, "frame after output");
         }
-        try testing.expect(s.pages.pruned_rows > pruned);
+        try testing.expect(oldest.garbage);
     }
 }
 
@@ -3427,7 +3366,7 @@ test "block: the scrollbar measures scroll positions" {
         if (shape != .tall_current) try testing.expectEqual(@as(usize, 0), bar.offset);
 
         // The oldest history is the other end.
-        s.scroll(.top);
+        s.scroll(.bottom);
         try testing.expectEqual(max, scrollbar(s).offset);
 
         // Every position can be scrolled to, and reads back the same,
@@ -3436,7 +3375,7 @@ test "block: the scrollbar measures scroll positions" {
             s.scroll(.{ .row = n });
             try testing.expectEqual(n, scrollbar(s).offset);
         }
-        s.scroll(.top);
+        s.scroll(.bottom);
         const oldest = try testRender(alloc, s);
         defer alloc.free(oldest);
         s.scroll(.{ .row = max });
@@ -3533,12 +3472,12 @@ test "block: a prompt stays pinned, a running command doesn't" {
     // away like any other block.
     try testBlock(&t, "b", 1);
     try t.setBlockMode(true);
-    s.scroll(.top);
+    s.scroll(.bottom);
     try testExpect(s, "c5\n---\n$ a\na0\na1\na2\n");
 
     // At a prompt, the prompt stays at the top with a rule under it.
     try testPrompt(&t, "d");
-    s.scroll(.top);
+    s.scroll(.bottom);
     try testExpect(s, "$ d\n---\n$ a\na0\na1\na2\n");
 }
 
@@ -3555,7 +3494,7 @@ test "block: a jump into short history shows the same window as the oldest end" 
     try testBlock(&t, "b", 9);
     try t.setBlockMode(true);
 
-    s.scroll(.top);
+    s.scroll(.bottom);
     const oldest = try testRender(alloc, s);
     defer alloc.free(oldest);
 
@@ -3583,7 +3522,7 @@ test "block: the scrollbar far from the current block costs no more as output ar
     try t.setBlockMode(true);
     // At the oldest end, and in the middle of the long block.
     for (0..2) |where| {
-        s.scroll(.top);
+        s.scroll(.bottom);
         if (where == 1) s.scroll(.{ .row = scrollbar(s).total / 2 });
         var stream = t.vtStream();
         defer stream.deinit();
@@ -3829,10 +3768,12 @@ test "block: screenPoint numbers rows as the page list does" {
     });
     defer t.deinit(alloc);
     const s = t.screens.active;
+    const oldest = try s.pages.trackPin(s.pages.getTopLeft(.screen));
+    defer s.pages.untrackPin(oldest);
     for (0..200) |_| try testBlock(&t, "b", 10);
     try testPrompt(&t, "x");
     try t.setBlockMode(true);
-    try testing.expect(s.pages.pruned_rows > 0);
+    try testing.expect(oldest.garbage);
 
     // Every row, from history to the active area, and again with the row
     // ids remembered.
@@ -4266,7 +4207,7 @@ test "block: trimming history while scrolled keeps the oldest rows shown" {
     try testPrompt(&t, "b");
 
     try t.setBlockMode(true);
-    s.scroll(.top);
+    s.scroll(.bottom);
     try testing.expect(!s.viewportIsFollowing());
 
     // Enough output to trim the rows being read: pages are trimmed
@@ -4351,7 +4292,7 @@ test "block: a right prompt on a prompt's second line doesn't start a block" {
     try testExpect(s, "~/dir\n>        RP\n---\n$ a\na0\n~\n~\n~\n");
 }
 
-test "block: block mode tracks three pins until a long block is found" {
+test "block: block mode tracks only its anchor until a long block is found" {
     const alloc = testing.allocator;
     var t: Terminal = try .init(testing.io, alloc, .{ .cols = 10, .rows = 6 });
     defer t.deinit(alloc);
@@ -4359,10 +4300,10 @@ test "block: block mode tracks three pins until a long block is found" {
     for (0..5) |_| try testBlock(&t, "a", 2);
     try testPrompt(&t, "b");
 
-    // The scroll anchor and the two ends of a drag.
+    // Mouse preview pins are owned lazily by Screen, not by the view.
     const before = s.pages.tracked_pins.count();
     try t.setBlockMode(true);
-    try testing.expectEqual(before + 3, s.pages.tracked_pins.count());
+    try testing.expectEqual(before + 1, s.pages.tracked_pins.count());
 
     // Short blocks are scanned again rather than remembered.
     s.scroll(.{ .delta_row = 3 });
@@ -4370,7 +4311,7 @@ test "block: block mode tracks three pins until a long block is found" {
         const text = try testRender(alloc, s);
         defer alloc.free(text);
     }
-    try testing.expectEqual(before + 3, s.pages.tracked_pins.count());
+    try testing.expectEqual(before + 1, s.pages.tracked_pins.count());
 
     // A long block is remembered: two more pins, freed when it's dropped.
     // (Long enough that the start isn't found by the first scan of the
@@ -4379,7 +4320,7 @@ test "block: block mode tracks three pins until a long block is found" {
     try testPrompt(&t, "c");
     const in_long = s.pages.pin(.{ .screen = .{ .y = 250 } }).?;
     _ = blockStart(&s.block, in_long);
-    try testing.expectEqual(before + 5, s.pages.tracked_pins.count());
+    try testing.expectEqual(before + 3, s.pages.tracked_pins.count());
     try t.setBlockMode(false);
     try testing.expectEqual(before, s.pages.tracked_pins.count());
 }
@@ -4787,7 +4728,7 @@ test "block: shown text keeps a line wrapped across pages whole" {
     try t.setBlockMode(true);
 
     // The line is at the end of the only block of history: the oldest end.
-    s.scroll(.top);
+    s.scroll(.bottom);
     const shown = (try shownText(s, alloc, .{}, .{ .x = 9, .y = 5 }, false)).?;
     defer alloc.free(shown.text);
     try testing.expect(std.mem.indexOf(u8, shown.text, "0123456789abcde") != null);
@@ -4914,7 +4855,7 @@ test "block: without scrollback only the active area is shown" {
 
     // No scroll position shows them, and the oldest one shows the active
     // area's first row.
-    s.scroll(.top);
+    s.scroll(.bottom);
     var shown_top = false;
     for (0..12) |_| {
         var l = layout(s).?;
@@ -4961,7 +4902,7 @@ test "block: a compressed long block's start is found without restoring it" {
     // starts reads back through every page of it. Only the pages shown
     // and the one with its prompt are restored.
     s.block.reset();
-    s.scroll(.top);
+    s.scroll(.bottom);
     var l = layout(s).?;
     while (l.nextRun()) |_| {}
     _ = scrollbar(s);
@@ -5064,7 +5005,7 @@ test "block: narrowing the window renumbers rows under known extents" {
     // Remember both blocks' extents and their rows' ids.
     s.scroll(.{ .delta_row = 10 });
     _ = layout(s).?;
-    s.scroll(.top);
+    s.scroll(.bottom);
     _ = layout(s).?;
     _ = scrollbar(s);
 
@@ -5088,7 +5029,7 @@ test "block: a release keeps Select All" {
     const s = t.screens.active;
     try s.select(s.selectAll());
     const all = s.selection.?;
-    try testing.expect(!s.block.endDrag());
+    try testing.expect(!s.endSelectionDrag());
     try testing.expect(s.selection.?.eql(all));
 }
 

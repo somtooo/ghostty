@@ -516,9 +516,6 @@ limits: Limits,
 /// specifically for scrollbar information so we can have the total size.
 total_rows: usize,
 
-/// The rows pruned from the top of the screen so far.
-pruned_rows: usize = 0,
-
 /// The list of tracked pins. These are kept up to date automatically.
 tracked_pins: PinSet,
 
@@ -4372,7 +4369,6 @@ pub fn grow(self: *PageList) Allocator.Error!?*List.Node {
                 v.* -= first.rows();
             }
         }
-        self.pruned_rows += first.rows();
 
         // Update any tracked pins that point to this page to point to the
         // new first page to the top-left, and mark them as garbage.
@@ -5831,7 +5827,8 @@ fn compressFull(self: *PageList, keep: []const *List.Node) void {
 /// Compression is opportunistic: every failure leaves the page resident and
 /// usable. Candidate selection and retry policy belong to `compress`; this
 /// primitive only performs one state transition.
-fn compressPage(self: *PageList, node: *List.Node) bool {
+/// The caller must establish that no active or displayed rows need this page.
+pub fn compressPage(self: *PageList, node: *List.Node) bool {
     // Recompression requires first restoring the raw page and is a policy
     // decision, so this primitive only accepts resident nodes.
     if (node.isCompressed()) return false;
@@ -8156,7 +8153,6 @@ const Limits = struct {
             // by paths that already adjusted total_rows.
             pagelist.erasePage(first, mode);
             pagelist.total_rows -= first_rows;
-            pagelist.pruned_rows += first_rows;
             removed += first_rows;
         }
 

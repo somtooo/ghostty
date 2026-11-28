@@ -169,7 +169,7 @@ pub const Update = struct {
             // Same rows as the last update; rebuild the written ones.
             changed = try captureRows(state, s, builder, first, false, &.{}, &self.dirty, self.key);
         }
-        if (block.dragHighlight(s)) |drag| {
+        if (s.selectionPreview()) |drag| {
             if (markDragHighlight(state, s, drag, first)) changed = true;
         }
         return changed;
@@ -1709,11 +1709,11 @@ test "render block: dragging back to the pressed cell ends a drag across blocks"
 
     const press = block.pinAt(s, 0).?;
     try testDrag(s, press, block.pinAt(s, 2).?);
-    try testing.expect(block.dragHighlight(s) != null);
+    try testing.expect(s.selectionPreview() != null);
 
     // Back on the pressed cell the gesture computes no selection.
     try testing.expect((try block.testDrag(s, press, .{ .x = press.x, .y = 0 }, null)) == null);
-    try testing.expect(block.dragHighlight(s) == null);
+    try testing.expect(s.selectionPreview() == null);
 }
 
 test "render block: a drag across blocks shows the rows between its ends" {
@@ -1751,7 +1751,7 @@ test "render block: a drag across blocks shows the rows between its ends" {
     }
 
     // Releasing the button ends the drag and its highlight.
-    try testing.expect(s.block.endDrag());
+    try testing.expect(s.endSelectionDrag());
     try state.update(alloc, &t);
     for (state.row_data.items(.selection)[0..8]) |sel| try testing.expect(sel == null);
 }
@@ -1823,7 +1823,7 @@ test "render block: drags across blocks highlight from end to end as shown" {
         try state.update(alloc, &t);
         const sels = state.row_data.items(.selection);
         for (c.want, sels[0..3]) |want, got| try testing.expectEqual(want, got.?);
-        try testing.expect(s.block.endDrag());
+        try testing.expect(s.endSelectionDrag());
     }
 }
 
@@ -1850,7 +1850,7 @@ test "render block: a drag's ends are its press and its pointer" {
     const b0_start = at(s, 3, 0);
     const a0_end = at(s, 7, 1);
     try testing.expect((try block.testDrag(s, press, .{ .x = 0, .y = 7 }, .init(b0_start, a0_end, false))) == null);
-    var drag = block.dragHighlight(s).?;
+    var drag = s.selectionPreview().?;
     try testing.expect(drag.start().eql(b0_start) and drag.end().eql(a0_end));
 
     // A plain drag's cell threshold moves an end a cell in printed order,
@@ -1859,14 +1859,14 @@ test "render block: a drag's ends are its press and its pointer" {
     // highlight starts at the press instead.
     const b1_last = at(s, 4, 9);
     try testing.expect((try block.testDrag(s, b1_last, .{ .x = 1, .y = 7 }, .init(at(s, 0, 0), at(s, 7, 1), false))) == null);
-    drag = block.dragHighlight(s).?;
+    drag = s.selectionPreview().?;
     try testing.expect(drag.start().eql(b1_last) and drag.end().eql(at(s, 7, 1)));
 
     // Down from c to b's first cell, leaving it out moves the end to the
     // cell printed before it, the last of block a: the highlight ends at
     // the edge of b, the pointer's block.
     try testing.expect((try block.testDrag(s, at(s, 0, 3), .{ .x = 0, .y = 2 }, .init(at(s, 0, 3), at(s, 7, 9), false))) == null);
-    drag = block.dragHighlight(s).?;
+    drag = s.selectionPreview().?;
     try testing.expect(drag.start().eql(at(s, 0, 3)) and drag.end().eql(at(s, 2, 0)));
 
     // Within one block both ends stay in it: here the threshold moved the
@@ -1874,7 +1874,7 @@ test "render block: a drag's ends are its press and its pointer" {
     const last_a = at(s, 7, 9);
     const within = (try block.testDrag(s, last_a, .{ .x = 3, .y = 7 }, .init(at(s, 2, 0), at(s, 7, 3), false))).?;
     try testing.expect(within.start().eql(last_a));
-    try testing.expect(block.dragHighlight(s) == null);
+    try testing.expect(s.selectionPreview() == null);
 }
 
 test "render block: Select All shows the cells it selects" {
@@ -1929,7 +1929,7 @@ test "render block: a drag with both ends off screen highlights the rows between
     defer state.deinit(alloc);
     try state.update(alloc, &t);
     const b2 = block.pinAt(s, 5).?;
-    s.scroll(.top);
+    s.scroll(.bottom);
     try state.update(alloc, &t);
     const a2 = block.pinAt(s, 5).?;
     try testDrag(s, b2, a2);
@@ -2001,7 +2001,7 @@ test "render block: a drag highlight survives its rows' page being rebuilt" {
     const node = block.pinAt(s, 3).?.node;
     const moved = try s.increaseCapacity(node, .styles);
     try testing.expect(moved != node);
-    try testing.expect(block.dragHighlight(s).?.start().node == moved);
+    try testing.expect(s.selectionPreview().?.start().node == moved);
     try state.update(alloc, &t);
     try testing.expect(state.row_data.items(.selection)[5] != null);
 }
@@ -2311,9 +2311,9 @@ test "render block: a cleared selection ends a drag across blocks" {
         var p_a = block.pinAt(s, 2).?;
         p_a.x = 2;
         try testing.expect((try block.testDrag(s, p_b, .{ .x = 2, .y = 2 }, .init(p_b, p_a, false))) == null);
-        try testing.expect(block.dragHighlight(s) != null);
+        try testing.expect(s.selectionPreview() != null);
         if (by_select) try s.select(null) else s.clearSelection();
-        try testing.expect(block.dragHighlight(s) == null);
+        try testing.expect(s.selectionPreview() == null);
 
         // And the highlight is gone from the rows drawn.
         var state: RenderState = .empty;
@@ -2338,10 +2338,10 @@ test "render block: a selection ends a drag across blocks" {
     var p_a = block.pinAt(s, 2).?;
     p_a.x = 2;
     try testing.expect((try block.testDrag(s, p_b, .{ .x = 2, .y = 2 }, .init(p_b, p_a, false))) == null);
-    try testing.expect(block.dragHighlight(s) != null);
+    try testing.expect(s.selectionPreview() != null);
     try s.select(s.selectAll());
     s.clearSelection();
-    try testing.expect(block.dragHighlight(s) == null);
+    try testing.expect(s.selectionPreview() == null);
 }
 
 test "render block: the scrollbar is the screen's after a change" {
@@ -2508,7 +2508,7 @@ test "render block: compression keeps the pages a held drag's ends are on" {
     }
     const a: PageList.Pin = .{ .node = mid, .y = 0 };
     const b: PageList.Pin = .{ .node = mid, .y = 20 }; // another block (3-row blocks)
-    s.block.holdDrag(.{ .ends = .{ a, b }, .rectangle = false });
+    try s.selectDrag(.{ .across = .{ .ends = .{ a, b }, .rectangle = false } });
     s.scroll(.active);
     var state: RenderState = .empty;
     defer state.deinit(alloc);
@@ -2523,7 +2523,7 @@ test "render block: compression keeps the pages a held drag's ends are on" {
     try testing.expectEqual(compressed, testCompressed(s));
 
     // Once the drag ends, the page can be compressed.
-    _ = s.block.endDrag();
+    _ = s.endSelectionDrag();
     try state.update(alloc, &t);
     if (t.compress(.full) == .unsupported) return error.SkipZigTest;
     try testing.expect(mid.data == .compressed);

@@ -200,7 +200,7 @@ pub const SlidingWindow = struct {
         };
 
         // Search the first slice for the needle.
-        if (std.ascii.findIgnoreCase(slices[0], self.needle)) |idx| {
+        if (self.find(slices[0], 0)) |idx| {
             return self.highlight(
                 idx,
                 self.needle.len,
@@ -226,9 +226,9 @@ pub const SlidingWindow = struct {
             @memcpy(self.overlap_buf[prefix.len..overlap_len], suffix);
 
             // Search the overlap
-            const idx = std.ascii.findIgnoreCase(
+            const idx = self.find(
                 self.overlap_buf[0..overlap_len],
-                self.needle,
+                slices[0].len - prefix.len,
             ) orelse break :overlap;
 
             // We found a match in the overlap buffer. We need to map the
@@ -240,7 +240,7 @@ pub const SlidingWindow = struct {
         }
 
         // Search the last slice for the needle.
-        if (std.ascii.findIgnoreCase(slices[1], self.needle)) |idx| {
+        if (self.find(slices[1], slices[0].len)) |idx| {
             return self.highlight(
                 slices[0].len + idx,
                 self.needle.len,
@@ -306,6 +306,38 @@ pub const SlidingWindow = struct {
         self.assertIntegrity();
         return null;
     }
+
+    /// Find real text only. A barrier has a reserved coordinate rather than
+    /// a terminal cell, so even a needle containing its byte cannot match it.
+    fn find(self: *const SlidingWindow, text: []const u8, base: usize) ?usize {
+        var from: usize = 0;
+        while (std.ascii.findIgnoreCase(text[from..], self.needle)) |relative| {
+            const index = from + relative;
+            var start = self.data_offset + base + index;
+            var left = self.needle.len;
+            var it = self.meta.iterator(.forward);
+            const blocked = blocked: while (it.next()) |meta| {
+                if (start >= meta.cell_map.items.len) {
+                    start -= meta.cell_map.items.len;
+                    continue;
+                }
+                const len = @min(left, meta.cell_map.items.len - start);
+                for (meta.cell_map.items[start..][0..len]) |coord| {
+                    if (coord.x == barrier_coord.x) break :blocked true;
+                }
+                left -= len;
+                if (left == 0) break false;
+                start = 0;
+            } else unreachable;
+            if (!blocked) return index;
+            from = index + 1;
+        }
+        return null;
+    }
+
+    /// Column indices are below the largest column count. Its maximum value
+    /// therefore cannot name a cell, even on the widest supported terminal.
+    const barrier_coord: point.Coordinate = .{ .x = std.math.maxInt(size.CellCountInt) };
 
     /// Return a flattened highlight for the given start and length.
     ///
@@ -587,15 +619,14 @@ pub const SlidingWindow = struct {
         return try self.appendPage(node, page, last_row_wrapped);
     }
 
-    /// End the text appended so far with a byte no needle contains (NUL),
-    /// so that no match spans it, for callers that append pages that don't
-    /// follow each other: the text on either side was never next to each
+    /// End the text appended so far with a non-text barrier, for callers that
+    /// append pages that don't follow each other: the text was never next to each
     /// other on screen, even across a newline.
     pub fn appendBarrier(self: *SlidingWindow) Allocator.Error!void {
         const meta = self.meta.last() orelse return;
-        const coord = meta.cell_map.getLastOrNull() orelse return;
+        if (meta.cell_map.items.len == 0) return;
         try self.data.ensureUnusedCapacity(self.alloc, 1);
-        try meta.cell_map.append(self.alloc, coord);
+        try meta.cell_map.append(self.alloc, barrier_coord);
         self.data.appendAssumeCapacity(0);
         self.assertIntegrity();
     }
@@ -737,15 +768,15 @@ pub const SlidingWindow = struct {
             out.appendSliceAssumeCapacity(text[copied..i]);
             out_map.appendSliceAssumeCapacity(map.items[copied..i]);
             out.appendAssumeCapacity(0);
-            out_map.appendAssumeCapacity(coord);
+            out_map.appendAssumeCapacity(barrier_coord);
             copied = i;
             next_prompt = nextPrompt(page, coord.y + 1);
         }
         out.appendSliceAssumeCapacity(text[copied..]);
         out_map.appendSliceAssumeCapacity(map.items[copied..]);
-        if (next_prompt) |y| {
+        if (next_prompt != null) {
             out.appendAssumeCapacity(0);
-            out_map.appendAssumeCapacity(map.getLastOrNull() orelse .{ .x = 0, .y = @intCast(y) });
+            out_map.appendAssumeCapacity(barrier_coord);
         }
         map.deinit(alloc);
         map.* = out_map;
@@ -1909,11 +1940,12 @@ test "SlidingWindow split at prompts keeps each match in one block" {
             .{ .rows = 1, .text = "tail2\r\n\x1b]133;A\x07$ c\r\n" },
         };
         for (ends) |end| {
-            while (true) {
+            const limit = @as(usize, s.cursor.page_pin.node.capacity().rows) + 1;
+            for (0..limit) |_| {
                 const p = s.cursor.page_pin.*;
                 if (p.y + end.rows == p.node.page().capacity.rows) break;
                 stream.nextSlice("x\r\n");
-            }
+            } else return error.TestUnexpectedResult;
             stream.nextSlice(end.text);
         }
     }
@@ -1946,6 +1978,12 @@ test "SlidingWindow split at prompts keeps each match in one block" {
         try testing.expect(try Search.found(s, "$ b\nend", d, true));
         try testing.expect(try Search.found(s, "tail2", d, true));
 
+        // Synthetic boundary bytes are not text, even when the needle
+        // contains them. The ordinary text in every block still matches.
+        for ([_][]const u8{ "\x00", "out\n\x00$ b", "\x00$ b", "tail2\n\x00" }) |needle| {
+            try testing.expect(!try Search.found(s, needle, d, true));
+        }
+
         // No match joins a block's last line to the next block's first:
         // its prompt in the same page or the next one, or the output after
         // a prompt row with no text that ends a page.
@@ -1953,5 +1991,31 @@ test "SlidingWindow split at prompts keeps each match in one block" {
             try testing.expect(try Search.found(s, needle, d, false));
             try testing.expect(!try Search.found(s, needle, d, true));
         }
+    }
+}
+
+test "SlidingWindow discontiguous pages never expose a barrier as text" {
+    const testing = std.testing;
+    var s = try Screen.init(testing.io, testing.allocator, .{ .cols = 20, .rows = 4 });
+    defer s.deinit();
+    try s.testWriteString("match");
+    const node = s.pages.pages.first.?;
+    for ([_]SlidingWindow.Direction{ .forward, .reverse }) |direction| {
+        for ([_][]const u8{ "\x00", "\n\x00", "\x00match" }) |needle| {
+            var w = try SlidingWindow.init(testing.allocator, direction, needle);
+            defer w.deinit();
+            _ = try w.append(node);
+            try w.appendBarrier();
+            _ = try w.append(node);
+            try testing.expect(w.next() == null);
+        }
+        var w = try SlidingWindow.init(testing.allocator, direction, "match");
+        defer w.deinit();
+        _ = try w.append(node);
+        try w.appendBarrier();
+        _ = try w.append(node);
+        try testing.expect(w.next() != null);
+        try testing.expect(w.next() != null);
+        try testing.expect(w.next() == null);
     }
 }

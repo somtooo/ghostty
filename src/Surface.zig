@@ -2491,7 +2491,7 @@ fn setDragSelection(self: *Surface, drag: terminal.block.Drag) !void {
     // the previous selection's tracked pins; reading them after would be a
     // use-after-free.
     const screen = self.io.terminal.screens.active;
-    const redraw_drag = screen.block.dragging or drag == .across;
+    const redraw_drag = screen.selectionPreview() != null or drag == .across;
     const prev_ = screen.selection;
     const sel_ = drag.persistentSelection();
     const changed = changed: {
@@ -4029,16 +4029,6 @@ pub fn mouseButtonCallback(
     // bottleneck.
     const shift_capture = self.mouseShiftCapture(true);
 
-    // In block mode a drag across blocks, which makes no selection, ends
-    // with its button, and its highlight goes away. A press ends one too,
-    // in case its release never arrived. Only the primary screen has block
-    // mode, and the drag may end while another screen shows.
-    if (button == .left and action == .press) {
-        self.renderer_state.mutex.lockUncancelable(global.io());
-        defer self.renderer_state.mutex.unlock(global.io());
-        if (self.io.terminal.screens.get(.primary).?.block.endDrag()) try self.queueRender();
-    }
-
     // Shift-click continues the previous mouse state if we have a selection.
     // cursorPosCallback will also do a mouse report so we don't need to do any
     // of the logic below.
@@ -4110,9 +4100,9 @@ pub fn mouseButtonCallback(
                 .{ .pin = null },
             );
         }
-        // A primary-screen gesture must also end if its release arrives
-        // while the alternate screen is active or reading the pointer failed.
-        if (self.io.terminal.screens.get(.primary).?.block.endDrag()) try self.queueRender();
+        // release also cancels a preview on the gesture's originating screen,
+        // including when pointer lookup failed or another screen is active.
+        try self.queueRender();
 
         // Stop selection scrolling when releasing the left mouse button
         // but only when selection scrolling is active.
@@ -4205,6 +4195,8 @@ pub fn mouseButtonCallback(
     if (button == .left and action == .press) click: {
         self.renderer_state.mutex.lockUncancelable(global.io());
         defer self.renderer_state.mutex.unlock(global.io());
+        // A press can cancel an old preview even when it selects no text.
+        defer self.queueRender() catch {};
         const t: *terminal.Terminal = self.renderer_state.terminal;
         const screen: *terminal.Screen = self.renderer_state.terminal.screens.active;
 
